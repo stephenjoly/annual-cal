@@ -75,6 +75,8 @@ export default function App() {
   );
   const [view, setView] = useState<View>("Year");
   const [editing, setEditing] = useState<string | null>(null);
+  const editingRef = useRef<string | null>(null);
+  const [editingPlan, setEditingPlan] = useState<{ id: string; year: number } | null>(null);
   const [draft, setDraft] = useState<Entry>(emptyEntry);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
@@ -88,6 +90,10 @@ export default function App() {
   const [authProviders, setAuthProviders] = useState({ google: false, magicLink: false });
   const [route, setRoute] = useState<'calendar' | 'profile'>(() => !demo && window.location.pathname === '/profile' ? 'profile' : 'calendar');
   const [saving, setSaving] = useState(false);
+  const [planMutating, setPlanMutating] = useState(false);
+  const planMutatingRef = useRef(false);
+  const [onboardingSkippedLocal, setOnboardingSkippedLocal] = useState(false);
+  const [onboardingStep, setOnboardingStep] = useState<1 | 2>(1);
   const [switchingPlan, setSwitchingPlan] = useState(false);
   const [loadedPlanId, setLoadedPlanId] = useState<string | null>(null);
   const [entriesLoading, setEntriesLoading] = useState(false);
@@ -101,6 +107,8 @@ export default function App() {
   const eligibleYears = getEligibleYears(dateOf(today));
   const activePlan = user ? plans.find(plan => plan.id === user.lastViewedPlanId)
     ?? plans.find(plan => plan.year === currentYear) ?? plans[0] : undefined;
+  const activePlanRef = useRef(activePlan);
+  activePlanRef.current = activePlan;
   const activeYear = activePlan?.year ?? currentYear;
   const calendarTabActive = route === 'calendar';
   const calendarReady = !user || (!!activePlan && loadedPlanId === activePlan.id);
@@ -156,6 +164,11 @@ export default function App() {
   useEffect(() => { document.title = `Annual Cal — ${activeYear}`; }, [activeYear]);
 
   useEffect(() => {
+    setOnboardingSkippedLocal(false);
+    setOnboardingStep(1);
+  }, [user?.id]);
+
+  useEffect(() => {
     setSelected(activeYear === currentYear ? keyOf(new Date()) : `${activeYear}-01-01`);
   }, [activeYear, currentYear]);
 
@@ -196,15 +209,32 @@ export default function App() {
   }
 
   async function addPlan(year: number, openCalendar: boolean) {
-    await preferenceQueue.current;
-    const result = await createPlan(year);
-    ++entryRequest.current;
-    setPlans(previous => [...previous.filter(plan => plan.id !== result.plan.id), result.plan]);
-    setUser(previous => previous ? { ...previous, lastViewedPlanId: result.lastViewedPlanId } : previous);
-    setEntries({});
-    setLoadedPlanId(result.plan.id);
-    setStatus(`Created your ${year} annual plan.`);
-    if (openCalendar) navigate('calendar');
+    if (planMutatingRef.current) throw new Error('A plan is already being created. Please wait.');
+    planMutatingRef.current = true;
+    setPlanMutating(true);
+    try {
+      await preferenceQueue.current;
+      const result = await createPlan(year);
+      setPlans(previous => [...previous.filter(plan => plan.id !== result.plan.id), result.plan]);
+      // Profile creation may finish after Calendar has opened a day editor.
+      // Creation also changes the server preference, so restore it in order.
+      const preservedPlan = editingRef.current !== null ? activePlanRef.current : undefined;
+      if (preservedPlan) {
+        preferenceQueue.current = preferenceQueue.current.catch(() => {}).then(() => updateLastViewedPlan(preservedPlan.id)).catch(() => {
+          setAccountError('Your plan is open, but we could not remember it for your next visit. Select it again to retry.');
+        });
+      } else {
+        ++entryRequest.current;
+        setUser(previous => previous ? { ...previous, lastViewedPlanId: result.lastViewedPlanId } : previous);
+        setEntries({});
+        setLoadedPlanId(result.plan.id);
+        if (openCalendar) navigate('calendar');
+      }
+      setStatus(`Created your ${year} annual plan.`);
+    } finally {
+      planMutatingRef.current = false;
+      setPlanMutating(false);
+    }
   }
 
   async function createFromSwitcher(year: number) {
@@ -262,16 +292,21 @@ export default function App() {
 
   function openEditor(key: string) {
     if (!calendarReady || entriesLoading || entriesError) return;
+    if (user && (!activePlan || !key.startsWith(`${activePlan.year}-`))) return;
     returnFocus.current = document.activeElement as HTMLElement;
     setSelected(key);
     setDraft({ ...(entries[key] || emptyEntry()) });
     setError("");
+    setEditingPlan(activePlan ? { id: activePlan.id, year: activePlan.year } : null);
+    editingRef.current = key;
     setEditing(key);
   }
   function closeEditor() {
     if (savingRef.current) return;
     dialog.current?.close();
+    editingRef.current = null;
     setEditing(null);
+    setEditingPlan(null);
     requestAnimationFrame(() => returnFocus.current?.focus());
   }
   async function persist(clear = false) {
@@ -283,14 +318,15 @@ export default function App() {
     setSaving(true);
     setError('');
     try {
-      if (user && activePlan) {
-        await savePlanEntry(activePlan.year, editing, entry);
+      if (user) {
+        if (!editingPlan || !editing.startsWith(`${editingPlan.year}-`)) throw new Error('The draft has no matching plan.');
+        await savePlanEntry(editingPlan.year, editing, entry);
         const hasEntry = !!(entry && (entry.label || entry.notes || entry.category));
         const delta = Number(hasEntry) - Number(!!entries[editing]);
-        setPlans(previous => previous.map(plan => plan.id === activePlan.id
+        setPlans(previous => previous.map(plan => plan.id === editingPlan.id
           ? { ...plan, entryCount: plan.entryCount + delta, updatedAt: new Date().toISOString() } : plan));
       } else saveEntry(demo, editing, entry);
-      setEntries((previous) => {
+      if (!user || activePlanRef.current?.id === editingPlan?.id) setEntries((previous) => {
         const next = { ...previous };
         if (entry && (entry.label || entry.notes || entry.category))
           next[editing] = entry;
@@ -530,7 +566,8 @@ export default function App() {
               navigate('calendar');
             }} onBackToCalendar={() => navigate('calendar')} />
           : user && plans.length === 0 ? <OnboardingFlow user={user} eligibleYears={eligibleYears} localSummary={summarizeLocalEntries(eligibleYears)}
-            onSkipLocalEntries={() => {}}
+            skippedLocal={onboardingSkippedLocal} step={onboardingStep} onStepChange={setOnboardingStep}
+            onSkipLocalEntries={() => { setOnboardingSkippedLocal(true); setOnboardingStep(1); }}
             onCarryOver={async () => {
               const result = await importLocalPlanEntries(summarizeLocalEntries(eligibleYears).entries);
               clearPersonalEntries();
@@ -543,7 +580,7 @@ export default function App() {
         <div className="calendar-toolbar">
           <div className="period-heading">
             {user && activePlan ? <YearSwitcher activeYear={activePlan.year} displayTitle={title} plans={plans} eligibleYears={eligibleYears}
-              busy={switchingPlan} onSelectPlan={selectPlan} onCreatePlan={year => void createFromSwitcher(year)} /> : <h1>{title}</h1>}
+              busy={switchingPlan || planMutating} onSelectPlan={selectPlan} onCreatePlan={year => void createFromSwitcher(year)} /> : <h1>{title}</h1>}
             {view !== "Year" && (
               <div className="paging">
                 <button
@@ -762,6 +799,7 @@ export default function App() {
       >
         {editing && (
           <form
+            aria-busy={saving}
             onSubmit={(event) => {
               event.preventDefault();
               persist();
@@ -807,6 +845,7 @@ export default function App() {
             <input
               autoFocus
               id="day-label"
+              disabled={saving}
               value={draft.label}
               maxLength={16}
               aria-describedby="label-count"
@@ -825,6 +864,7 @@ export default function App() {
                   >
                     <input
                       type="radio"
+                      disabled={saving}
                       name="category"
                       checked={draft.category === category}
                       onChange={() => setDraft({ ...draft, category })}
@@ -837,6 +877,7 @@ export default function App() {
                 >
                   <input
                     type="radio"
+                    disabled={saving}
                     name="category"
                     checked={draft.category === null}
                     onChange={() => setDraft({ ...draft, category: null })}
@@ -850,6 +891,7 @@ export default function App() {
             </label>
             <textarea
               id="day-notes"
+              disabled={saving}
               value={draft.notes}
               rows={5}
               placeholder="A little more detail…"

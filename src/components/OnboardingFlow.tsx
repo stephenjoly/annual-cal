@@ -7,12 +7,13 @@ export interface OnboardingFlowProps {
   localSummary: { totalCount: number; byYear: Array<{ year: number; count: number }>; entries: Record<string, Entry> };
   onCarryOver: () => Promise<void>;
   onCreateFirstPlan: (year: number) => Promise<void>;
+  skippedLocal: boolean;
+  step: 1 | 2;
+  onStepChange: (step: 1 | 2) => void;
   onSkipLocalEntries: () => void;
 }
 
-export function OnboardingFlow({ user, eligibleYears, localSummary, onCarryOver, onCreateFirstPlan, onSkipLocalEntries }: OnboardingFlowProps) {
-  const [dismissed, setDismissed] = useState(false);
-  const [step, setStep] = useState(1);
+export function OnboardingFlow({ user, eligibleYears, localSummary, onCarryOver, onCreateFirstPlan, skippedLocal, step, onStepChange, onSkipLocalEntries }: OnboardingFlowProps) {
   const [busy, setBusy] = useState<string | null>(null);
   const working = useRef(false);
   const [error, setError] = useState('');
@@ -28,7 +29,7 @@ export function OnboardingFlow({ user, eligibleYears, localSummary, onCarryOver,
     finally { working.current = false; setBusy(null); }
   }
 
-  const carryOver = localSummary.totalCount > 0 && !dismissed;
+  const carryOver = localSummary.totalCount > 0 && !skippedLocal;
   const years = localSummary.byYear.map(({ year, count }) => `${year} (${count} ${count === 1 ? 'entry' : 'entries'})`).join(' and ');
 
   return (
@@ -41,7 +42,6 @@ export function OnboardingFlow({ user, eligibleYears, localSummary, onCarryOver,
             <button type="button" className="save-button" disabled={busy !== null} onClick={() => void perform(onCarryOver, 'import')}>{busy === 'import' ? 'Carrying over your plan…' : 'Carry over my plan'}</button>
             <button type="button" className="secondary-button" disabled={busy !== null} onClick={() => {
               onSkipLocalEntries();
-              setDismissed(true);
               setError('');
             }}>Start from scratch</button>
           </div>
@@ -53,7 +53,7 @@ export function OnboardingFlow({ user, eligibleYears, localSummary, onCarryOver,
               <h1 id={`${id}-title`}>Welcome to Annual Cal</h1>
               <p>Welcome{user.name ? `, ${user.name}` : ''}. Thanks for creating an account.</p>
               <p>Annual Cal gives you a clear wall-calendar view of your year.</p>
-              <button type="button" className="save-button" onClick={() => setStep(2)}>Continue</button>
+              <button type="button" className="save-button" onClick={() => onStepChange(2)}>Continue</button>
             </>
           ) : (
             <>
@@ -68,7 +68,7 @@ export function OnboardingFlow({ user, eligibleYears, localSummary, onCarryOver,
                   </button>
                 ))}
               </div>
-              <button type="button" className="secondary-button onboarding-back" disabled={busy !== null} onClick={() => { setStep(1); setError(''); }}>Back</button>
+              <button type="button" className="secondary-button onboarding-back" disabled={busy !== null} onClick={() => { onStepChange(1); setError(''); }}>Back</button>
             </>
           )}
           <div className="onboarding-progress" role="status">
