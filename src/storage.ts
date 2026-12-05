@@ -1,4 +1,5 @@
 import { demoEntries } from './demo';
+import { DEFAULT_HOLIDAY_LOCALE, type HolidayLocale } from './holidays';
 
 export type Category = 'Personal' | 'Work' | 'Travel' | 'Family' | 'Celebrations';
 export type Entry = { label: string; notes: string; category: Category | null };
@@ -53,4 +54,36 @@ export function saveEntry(demo: boolean, date: string, entry: Entry | null): voi
   if (entry === null || (!entry.label.trim() && !entry.notes.trim() && entry.category === null)) delete entries[date];
   else entries[date] = { label: entry.label, notes: entry.notes, category: entry.category };
   localStorage.setItem(storageKey(demo), JSON.stringify(entries));
+}
+
+const localeStorageKey = (demo: boolean) => demo ? 'annual-cal:demo:locale:v1' : 'annual-cal:personal:locale:v1';
+
+function normalizeStoredLocale(value: unknown): HolidayLocale {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const locale = value as Partial<HolidayLocale>;
+    if (typeof locale.enabled === 'boolean' && typeof locale.country === 'string'
+      && /^[A-Z0-9-]+$/.test(locale.country.trim().toUpperCase())
+      && typeof locale.state === 'string' && /^[A-Za-z0-9-]*$/.test(locale.state.trim())) {
+      return { enabled: locale.enabled, country: locale.country.trim().toUpperCase(), state: locale.state.trim() };
+    }
+  }
+  return { ...DEFAULT_HOLIDAY_LOCALE };
+}
+
+export function loadHolidayLocale(demo: boolean): HolidayLocale {
+  try {
+    const raw = localStorage.getItem(localeStorageKey(demo));
+    return raw === null ? { ...DEFAULT_HOLIDAY_LOCALE } : normalizeStoredLocale(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_HOLIDAY_LOCALE };
+  }
+}
+
+export function saveHolidayLocale(demo: boolean, locale: HolidayLocale): boolean {
+  try {
+    localStorage.setItem(localeStorageKey(demo), JSON.stringify(normalizeStoredLocale(locale)));
+    return true;
+  } catch {
+    return false;
+  }
 }
