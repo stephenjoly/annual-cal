@@ -3,9 +3,16 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { AppConfig } from './config.js';
 import type { Repository } from './repository.js';
+import { createSessionMiddleware } from './auth/middleware.js';
+import type { MagicLinkRateLimiter } from './auth/rateLimit.js';
+import { createAuthRoutes } from './routes/auth.js';
+import { createPlansRoutes } from './routes/plans.js';
 export interface AppOptions {
   repo: Repository;
   config: AppConfig;
+  fetchImpl?: typeof fetch;
+  now?: () => Date;
+  rateLimiter?: MagicLinkRateLimiter;
   registerRoutes?: (app: Hono) => void;
   staticDir?: string;
 }
@@ -19,18 +26,27 @@ function isWithin(root: string, file: string) {
   const path = relative(root, file);
   return path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path);
 }
-export function createApp({ repo, config: _config, registerRoutes, staticDir }: AppOptions) {
+export function createApp({ repo, config, fetchImpl, now, rateLimiter, registerRoutes, staticDir }: AppOptions) {
   const app = new Hono();
   app.use('*', async (c, next) => {
     await next();
-    c.header('X-Content-Type-Options', 'nosniff');
-    c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (!c.res.headers.has('X-Content-Type-Options')) c.header('X-Content-Type-Options', 'nosniff');
+    if (!c.res.headers.has('Referrer-Policy')) c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
   });
   app.get('/api/health', async c => {
     let ok = false;
     try { ok = await repo.healthCheck(); } catch { /* Fail closed on connectivity errors. */ }
     return c.json({ ok }, ok ? 200 : 503);
   });
+  const { requireAuth } = createSessionMiddleware(repo, config, now);
+  app.route('/api/auth', createAuthRoutes({ repo, config, fetchImpl, now, rateLimiter }));
+  app.route('/api', createPlansRoutes({ repo, requireAuth: async (c, next) => {
+    // Hono flattens mounted wildcard middleware; keep it off unrelated API routes.
+    if (c.req.path === '/api/plans' || c.req.path.startsWith('/api/plans/') || c.req.path === '/api/me/last-viewed') {
+      return requireAuth(c, next);
+    }
+    await next();
+  }, now }));
   registerRoutes?.(app);
   const apiNotFound = (c: import('hono').Context) => c.json({ error: 'Not found' }, 404);
   app.all('/api', apiNotFound);

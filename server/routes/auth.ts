@@ -91,7 +91,7 @@ export function createAuthRoutes({ repo, config, fetchImpl = fetch, now = () => 
     const value = input && typeof input === 'object' && 'email' in input ? input.email : undefined;
     const email = typeof value === 'string' ? value.trim().toLowerCase() : value;
     if (!validEmail(email)) return c.json({ error: 'Enter a valid email address.' }, 400);
-    const ip = c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+    const ip = c.req.header('x-real-ip')?.trim() || c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
     if (!limiter.allow(ip, email)) return c.json({ error: 'Too many sign-in emails sent. Please wait a few minutes and try again.' }, 429);
     const token = generateToken();
     await repo.createMagicLink({ tokenHash: sha256Hex(token), email, expiresAt: new Date(now().getTime() + 15 * 60_000) });

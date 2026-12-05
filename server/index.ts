@@ -12,7 +12,11 @@ const config = loadConfig();
 const pool = createPool(config.databaseUrl);
 try {
   await runMigrations(pool);
-  const app = createApp({ repo: new PostgresRepository(pool), config, staticDir: resolve('dist') });
+  const repo = new PostgresRepository(pool);
+  try { await repo.deleteExpiredSessions(new Date()); } catch {
+    console.warn('Expired session cleanup failed; continuing startup');
+  }
+  const app = createApp({ repo, config, staticDir: resolve('dist') });
   const server = serve({ fetch: app.fetch, port: config.port, hostname: '0.0.0.0' }, () => {
     console.log(`Annual Cal listening on port ${config.port}`);
   });

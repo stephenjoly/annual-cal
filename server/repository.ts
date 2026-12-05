@@ -80,7 +80,7 @@ export class InMemoryRepository implements Repository {
         lastViewedPlanId: null, createdAt: new Date(), updatedAt: new Date() };
       this.users.set(user.id, user);
     }
-    Object.assign(user, { email, googleSub: input.googleSub, name: input.name, avatarUrl: input.avatarUrl, updatedAt: new Date() });
+    Object.assign(user, { email, googleSub: input.googleSub, name: input.name ?? user.name, avatarUrl: input.avatarUrl ?? user.avatarUrl, updatedAt: new Date() });
     return structuredClone(user);
   }
   async createSession(input: SessionInput) {
@@ -205,9 +205,9 @@ export class PostgresRepository implements Repository {
       for (const key of keys) await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [key]);
       const existing = await c.query<UserRecord>(`SELECT ${userColumns} FROM users WHERE google_sub=$1 OR email=$2 FOR UPDATE`, [input.googleSub, normalizeEmail(input.email)]);
       if (existing.rows.length > 1 || (existing.rows[0]?.googleSub && existing.rows[0].googleSub !== input.googleSub)) throw new Error('Google account conflict');
-      if (existing.rows[0]) return (await c.query<UserRecord>(`UPDATE users SET email=$2, google_sub=$3, name=$4, avatar_url=$5, updated_at=now() WHERE id=$1 RETURNING ${userColumns}`, [existing.rows[0].id, normalizeEmail(input.email), input.googleSub, input.name, input.avatarUrl])).rows[0];
+      if (existing.rows[0]) return (await c.query<UserRecord>(`UPDATE users SET email=$2, google_sub=$3, name=COALESCE($4, name), avatar_url=COALESCE($5, avatar_url), updated_at=now() WHERE id=$1 RETURNING ${userColumns}`, [existing.rows[0].id, normalizeEmail(input.email), input.googleSub, input.name, input.avatarUrl])).rows[0];
       // The email upsert can race this transaction; only link an account without another Google identity.
-      const result = await c.query<UserRecord>(`INSERT INTO users(email, google_sub, name, avatar_url) VALUES($1,$2,$3,$4) ON CONFLICT(email) DO UPDATE SET google_sub=EXCLUDED.google_sub, name=EXCLUDED.name, avatar_url=EXCLUDED.avatar_url, updated_at=now() WHERE users.google_sub IS NULL OR users.google_sub=EXCLUDED.google_sub RETURNING ${userColumns}`, [normalizeEmail(input.email), input.googleSub, input.name, input.avatarUrl]);
+      const result = await c.query<UserRecord>(`INSERT INTO users(email, google_sub, name, avatar_url) VALUES($1,$2,$3,$4) ON CONFLICT(email) DO UPDATE SET google_sub=EXCLUDED.google_sub, name=COALESCE(EXCLUDED.name, users.name), avatar_url=COALESCE(EXCLUDED.avatar_url, users.avatar_url), updated_at=now() WHERE users.google_sub IS NULL OR users.google_sub=EXCLUDED.google_sub RETURNING ${userColumns}`, [normalizeEmail(input.email), input.googleSub, input.name, input.avatarUrl]);
       if (!result.rows[0]) throw new Error('Google account conflict');
       return result.rows[0];
     });
