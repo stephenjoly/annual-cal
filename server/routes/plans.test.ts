@@ -293,3 +293,21 @@ describe('request validation', () => {
     expect((await request(`/plans/${year}/entries/2026-01-01`, 'PUT', { entry })).status).toBe(400);
   });
 });
+
+it.each(['label', 'notes'])('rejects NUL in %s before any repository write', async field => {
+  const value = { ...entry, [field]: 'a\0b' };
+  const createSpy = vi.spyOn(repo, 'createPlan');
+  const importSpy = vi.spyOn(repo, 'importLocalEntries');
+  const writeSpy = vi.spyOn(repo, 'upsertOrDeleteEntry');
+  expect((await request('/plans', 'POST', { year: 2026, entries: { '2026-01-01': value } })).status).toBe(400);
+  expect((await request('/plans/import', 'POST', { entries: { '2026-01-01': value } })).status).toBe(400);
+  expect((await request('/plans/2026/entries/2026-01-01', 'PUT', { entry: value })).status).toBe(400);
+  expect(createSpy).not.toHaveBeenCalled(); expect(importSpy).not.toHaveBeenCalled(); expect(writeSpy).not.toHaveBeenCalled();
+});
+it.each([
+  ['POST', '/plans/import', 2 * 1024 * 1024], ['POST', '/plans', 512 * 1024],
+  ['PATCH', '/me/last-viewed', 64 * 1024], ['PUT', '/plans/2026/entries/2026-01-01', 64 * 1024],
+] as const)('limits streamed %s %s before parsing or authentication', async (method, path, size) => {
+  const response = await app.request(`/api${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: '{' + 'x'.repeat(size) });
+  expect(response.status).toBe(413); expect(await response.json()).toEqual({ error: 'Request body too large.' });
+});

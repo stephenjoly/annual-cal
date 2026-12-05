@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import type { MiddlewareHandler } from 'hono';
 import { getEligibleYears, isBlankEntry, isEntry, sanitizeEntry, validDate } from '../../shared/calendar.js';
 import type { Entry, EntriesResponse, PlansResponse } from '../../shared/calendar.js';
@@ -32,6 +33,16 @@ function parseYear(value: string): number | null {
 
 export function createPlansRoutes({ repo, requireAuth, now = () => new Date() }: PlansRouteOptions): Hono<PlansAuthEnv> {
   const plansApp = new Hono<PlansAuthEnv>();
+  // Bound streamed requests before authentication or any body parsing.
+  plansApp.use('*', async (c, next) => {
+    const path = c.req.path.replace(/^\/api(?=\/)/, '');
+    const maxSize = c.req.method === 'POST' && path === '/plans/import' ? 2 * 1024 * 1024
+      : c.req.method === 'POST' && path === '/plans' ? 512 * 1024
+      : (c.req.method === 'PATCH' && path === '/me/last-viewed')
+        || (c.req.method === 'PUT' && /^\/plans\/[^/]+\/entries\/[^/]+$/.test(path)) ? 64 * 1024 : null;
+    if (maxSize !== null) return bodyLimit({ maxSize, onError: ctx => ctx.json({ error: 'Request body too large.' }, 413) })(c, next);
+    await next();
+  });
   plansApp.use('*', requireAuth);
 
   plansApp.get('/plans', async c => {

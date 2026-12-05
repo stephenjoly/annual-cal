@@ -17,6 +17,7 @@ Use Node 22 and PostgreSQL. Run `npm ci`, copy `.env.example` to `.env`, then co
 | Variable | Local / Dokploy purpose |
 | --- | --- |
 | `PORT` | API port; defaults to `8080` |
+| `TRUST_PROXY` | Defaults to `true` in production behind Traefik and `false` in development. Enable only behind a trusted proxy that overwrites `X-Real-IP`; set `false` for direct connections to ignore forwarded IP headers. |
 | `APP_URL` | Browser origin: `http://localhost:5173` locally, deployed HTTPS origin in Dokploy |
 | `DATABASE_URL` | Local PostgreSQL URL or Dokploy internal PostgreSQL service connection string |
 | `SESSION_SECRET` | Strong random session signing secret; keep outside version control |
@@ -29,4 +30,4 @@ Configure Google's authorized callback as `${APP_URL}/api/auth/google/callback`.
 
 Run `npx tsc -b --noEmit`, `npx vitest run src/` and `npx vite build` for client verification. `npm test` runs the full test suite; `npm run build` compiles both client and server, and `npm start` runs the built server.
 
-The root Dockerfile builds a Node 22 + Hono application serving `/api/*` and the built Vite SPA on port 8080, including `/profile` deep links. Provision PostgreSQL within the same Dokploy project and use its internal connection string. Numbered SQL migrations run automatically on startup. Configure `APP_URL` to match the public HTTPS domain and set the runtime environment variables above before deploying.
+The root Dockerfile builds a Node 22 + Hono application serving `/api/*` and the built Vite SPA on port 8080, including `/profile` deep links. Provision PostgreSQL within the same Dokploy project and use its internal connection string. Numbered SQL migrations run automatically on startup. Production requires an explicit public HTTPS `APP_URL` (loopback hosts are rejected). Configure `APP_URL` to match the public HTTPS domain and set the runtime environment variables above before deploying.

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { InMemoryRepository, PlanExistsError, toUserDto } from './repository.js';
+import { describe, expect, it, vi } from 'vitest';
+import { InMemoryRepository, PostgresRepository, PlanExistsError, toUserDto } from './repository.js';
 import type { Entry } from '../shared/calendar.js';
 const entry: Entry = { label: 'Holiday', notes: 'Time off', category: 'Travel' };
 const blank: Entry = { label: ' ', notes: '\n', category: null };
@@ -105,4 +105,23 @@ describe('InMemoryRepository', () => {
     await repo.upsertOrDeleteEntry(p.id, '2026-03-01', null);
     expect(await repo.getPlanEntries(p.id)).toEqual({});
   });
+});
+
+it('peeks at magic links without consuming them and rejects expired or used links', async () => {
+  const repo = new InMemoryRepository(); const now = new Date('2026-06-01');
+  await repo.createMagicLink({ tokenHash: 'hash', email: 'test@example.com', expiresAt: new Date(now.getTime() + 1000) });
+  for (let i = 0; i < 2; i++) expect(await repo.peekMagicLink('hash', now)).toEqual({ email: 'test@example.com' });
+  expect(await repo.peekMagicLink('missing', now)).toBeNull();
+  expect(await repo.peekMagicLink('hash', new Date(now.getTime() + 1000))).toBeNull();
+  expect(await repo.consumeMagicLink('hash', now)).toEqual({ email: 'test@example.com' });
+  expect(await repo.peekMagicLink('hash', now)).toBeNull();
+});
+
+it('uses a read-only, parameterized PostgreSQL peek with expiry and single-use checks', async () => {
+  const query = vi.fn().mockResolvedValueOnce({ rows: [{ email: 'test@example.com' }] }).mockResolvedValueOnce({ rows: [] });
+  const repo = new PostgresRepository({ query } as unknown as import('pg').Pool);
+  const now = new Date('2026-06-01');
+  expect(await repo.peekMagicLink('synthetic-hash', now)).toEqual({ email: 'test@example.com' });
+  expect(query).toHaveBeenCalledWith('SELECT email FROM magic_links WHERE token_hash=$1 AND used_at IS NULL AND expires_at>$2', ['synthetic-hash', now]);
+  expect(await repo.peekMagicLink('used-hash', now)).toBeNull();
 });

@@ -11,7 +11,7 @@ import { sendMagicLinkEmail } from '../auth/resend.js';
 
 const config: AppConfig = { port: 8080, appUrl: 'https://annual.test', databaseUrl: '', sessionSecret: 'synthetic-test-secret',
   googleClientId: 'synthetic-client', googleClientSecret: 'synthetic-secret', resendApiKey: 'synthetic-api-key',
-  emailFrom: 'Annual Cal <hello@annual.test>', cookieSecure: true, isProduction: true };
+  emailFrom: 'Annual Cal <hello@annual.test>', cookieSecure: true, isProduction: true, trustProxy: true };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const cookies = (response: Response) => response.headers.getSetCookie();
 const cookie = (response: Response, name: string) => cookies(response).find(value => value.startsWith(`${name}=`))!.split(';')[0];
@@ -39,11 +39,18 @@ function setup(overrides: Partial<AppConfig> = {}) {
     fetchMock.mockReset().mockResolvedValueOnce(json({ access_token: 'synthetic-access-token' }))
       .mockResolvedValueOnce(json({ sub: 'google-sub', email: 'user@example.com', email_verified: true, name: 'Calendar User', picture: 'https://example.com/avatar', ...info }));
   }
+  async function confirm(link: URL) {
+    const page = await request(link.pathname + link.search);
+    const html = await page.text();
+    return request(link.pathname, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded',
+      Cookie: cookie(page, 'annual_cal_magic_csrf'), Origin: config.appUrl },
+      body: new URLSearchParams({ token: link.searchParams.get('token')!, csrf: html.match(/name="csrf" value="([^"]+)"/)![1] }) });
+  }
   function sentLink() {
     const email = JSON.parse(fetchMock.mock.calls.at(-1)![1]!.body as string) as { text: string };
     return new URL(email.text.match(/https:\/\/\S+/)![0]);
   }
-  return { repo, request, send, advance, now, fetchMock, startGoogle, mockGoogle, sentLink };
+  return { repo, request, send, advance, now, fetchMock, startGoogle, mockGoogle, sentLink, confirm };
 }
 
 describe('auth routes', () => {
@@ -152,7 +159,7 @@ describe('auth routes', () => {
     expect(save).toHaveBeenCalledWith({ tokenHash: sha256Hex(raw), email: 'user@example.com', expiresAt: new Date(h.now().getTime() + 900_000) });
     expect(save.mock.calls[0][0].tokenHash).not.toBe(raw);
     expect(h.fetchMock.mock.calls[0][0]).toBe('https://api.resend.com/emails');
-    const verify = await h.request(link.pathname + link.search);
+    const verify = await h.confirm(link);
     expect(verify.headers.get('location')).toBe(`${config.appUrl}/`);
     const me = await h.request('/api/auth/me', { headers: { Cookie: cookie(verify, 'annual_cal_session') } });
     expect((await me.json()).user.email).toBe('user@example.com');
@@ -195,17 +202,17 @@ describe('auth routes', () => {
     expect((await h.send()).status).toBe(200);
   });
 
-  it('limits the first forwarded IP across email addresses', async () => {
+  it('limits the rightmost valid forwarded IP across email addresses', async () => {
     const h = setup();
-    for (let i = 0; i < 10; i++) expect((await h.send(`user${i}@example.com`, { 'x-forwarded-for': `same-ip, proxy-${i}` })).status).toBe(200);
-    expect((await h.send('other@example.com', { 'x-forwarded-for': 'same-ip, other-proxy' })).status).toBe(429);
+    for (let i = 0; i < 10; i++) expect((await h.send(`user${i}@example.com`, { 'x-forwarded-for': `198.51.100.${i}, 192.0.2.1, invalid-proxy` })).status).toBe(200);
+    expect((await h.send('other@example.com', { 'x-forwarded-for': '203.0.113.1, 192.0.2.1' })).status).toBe(429);
   });
 
   it('renews sessions daily, then revokes and clears on logout', async () => {
     const h = setup();
     await h.send();
     const link = h.sentLink();
-    const signedIn = await h.request(link.pathname + link.search);
+    const signedIn = await h.confirm(link);
     const session = cookie(signedIn, 'annual_cal_session');
     const hash = sha256Hex(session.split('=')[1]);
     const extend = vi.spyOn(h.repo, 'extendSession');
@@ -292,4 +299,97 @@ describe('auth primitives', () => {
     fetchMock.mockRejectedValue(new Error('synthetic-secret-network-detail'));
     await expect(send()).rejects.toThrow('Unable to reach the sign-in email service');
   });
+});
+
+describe('magic-link confirmation protection', () => {
+  it('keeps repeated scanner GETs read-only and warns about account switching', async () => {
+    const h = setup();
+    const victim = await h.repo.upsertUserFromEmail('victim@example.com');
+    await h.repo.createSession({ tokenHash: sha256Hex('victim'), userId: victim.id,
+      expiresAt: new Date(h.now().getTime() + 1000) });
+    await h.send('other@example.com');
+    const link = h.sentLink();
+    const consume = vi.spyOn(h.repo, 'consumeMagicLink');
+    const extend = vi.spyOn(h.repo, 'extendSession');
+    const create = vi.spyOn(h.repo, 'createSession');
+    for (let i = 0; i < 2; i++) {
+      const page = await h.request(link.pathname + link.search, { headers: { Cookie: 'annual_cal_session=victim' } });
+      expect(page.status).toBe(200);
+      expect(page.headers.get('content-type')).toContain('text/html; charset=UTF-8');
+      expect(page.headers.get('cache-control')).toBe('no-store');
+      expect(page.headers.get('referrer-policy')).toBe('no-referrer');
+      expect(page.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");
+      expect(await page.text()).toContain('You are currently signed in as victim@example.com. Continuing will switch accounts to other@example.com.');
+      expect(cookies(page).some(c => c.startsWith('annual_cal_session='))).toBe(false);
+      for (const flag of ['HttpOnly', 'Secure', 'SameSite=Lax', 'Path=/api/auth/magic-link/verify', 'Max-Age=600']) {
+        expect(cookies(page)[0]).toContain(flag);
+      }
+    }
+    expect(consume).not.toHaveBeenCalled(); expect(extend).not.toHaveBeenCalled(); expect(create).not.toHaveBeenCalled();
+    expect((await h.repo.findSessionWithUser(sha256Hex('victim'), h.now()))?.user.id).toBe(victim.id);
+    expect((await h.confirm(link)).headers.get('location')).toBe(`${config.appUrl}/`);
+  });
+  it.each(['missing', 'tampered', 'csrf', 'token', 'expired', 'origin', 'opaque', 'opaque-cross'])('rejects %s confirmation without consuming the link', async mode => {
+    const h = setup(); await h.send(); const link = h.sentLink();
+    const page = await h.request(link.pathname + link.search);
+    const html = await page.text();
+    const signed = cookie(page, 'annual_cal_magic_csrf');
+    if (mode === 'expired') h.advance(600_000);
+    const response = await h.request(link.pathname, { method: 'POST', headers: {
+      'Content-Type': 'application/x-www-form-urlencoded', Origin: mode === 'origin' ? 'https://evil.example' : mode.startsWith('opaque') ? 'null' : config.appUrl,
+      ...(mode === 'opaque-cross' ? { 'Sec-Fetch-Site': 'cross-site' } : {}),
+      ...(mode === 'missing' ? {} : { Cookie: mode === 'tampered' ? signed + 'bad' : signed }),
+    }, body: new URLSearchParams({ token: mode === 'token' ? 'different' : link.searchParams.get('token')!,
+      csrf: mode === 'csrf' ? 'different' : html.match(/name="csrf" value="([^"]+)"/)![1] }) });
+    if (mode === 'origin' || mode.startsWith('opaque')) expect(response.status).toBe(403);
+    else { expect(response.status).toBe(302); expect(response.headers.get('location')).toContain('authError=invalid_link'); }
+    expect(await h.repo.peekMagicLink(sha256Hex(link.searchParams.get('token')!), h.now())).not.toBeNull();
+    expect(cookies(response).some(c => c.startsWith('annual_cal_session='))).toBe(false);
+  });
+  it('escapes email text and token attributes on the confirmation page', async () => {
+    const h = setup();
+    const token = '\"<&';
+    await h.repo.createMagicLink({ tokenHash: sha256Hex(token), email: '<test>&@example.com', expiresAt: new Date(h.now().getTime() + 10000) });
+    const response = await h.request(`/api/auth/magic-link/verify?token=${encodeURIComponent(token)}`);
+    const html = await response.text();
+    expect(html).toContain('&lt;test&gt;&amp;@example.com');
+    expect(html).toContain('value="&quot;&lt;&amp;"');
+    expect(html).not.toContain('<test>');
+  });
+  it('signs in once and rejects a replay of the same valid CSRF form and cookie', async () => {
+    const h = setup(); await h.send(); const link = h.sentLink();
+    const page = await h.request(link.pathname + link.search);
+    const csrf = (await page.text()).match(/name="csrf" value="([^"]+)"/)![1];
+    const init = { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: cookie(page, 'annual_cal_magic_csrf') },
+      body: new URLSearchParams({ csrf, token: link.searchParams.get('token')! }) };
+    const first = await h.request(link.pathname, init);
+    expect(first.headers.get('location')).toBe(`${config.appUrl}/`);
+    expect(cookie(first, 'annual_cal_session')).toBeTruthy();
+    expect(cookies(first).find(c => c.startsWith('annual_cal_magic_csrf='))).toContain('Max-Age=0');
+    expect((await h.request(link.pathname, init)).headers.get('location')).toContain('authError=invalid_link');
+  });
+  it.each([true, false])('respects the trusted proxy boundary (trustProxy=%s)', async trustProxy => {
+    const h = setup({ trustProxy });
+    for (let i = 0; i < 10; i++) expect((await h.send(`user${i}@example.com`, { 'x-real-ip': '192.0.2.1' })).status).toBe(200);
+    expect((await h.send('other@example.com', { 'x-real-ip': '192.0.2.2' })).status).toBe(trustProxy ? 200 : 429);
+  });
+  it('rejects oversized streamed auth bodies before validation or rate limiting', async () => {
+    const h = setup();
+    const response = await h.request('/api/auth/magic-link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' + 'x'.repeat(16 * 1024) });
+    expect(response.status).toBe(413); expect(await response.json()).toEqual({ error: 'Request body too large.' });
+    expect(h.fetchMock).not.toHaveBeenCalled();
+    for (let i = 0; i < 10; i++) expect((await h.send(`u${i}@example.com`)).status).toBe(200);
+  });
+});
+
+it('allows no-referrer browser forms only with same-origin metadata and valid signed CSRF', async () => {
+  const h = setup(); await h.send(); const link = h.sentLink();
+  const page = await h.request(link.pathname + link.search);
+  const csrf = (await page.text()).match(/name="csrf" value="([^"]+)"/)![1];
+  const body = new URLSearchParams({ csrf, token: link.searchParams.get('token')! });
+  const headers = { 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'null', 'Sec-Fetch-Site': 'same-origin' };
+  expect((await h.request(link.pathname, { method: 'POST', headers, body })).headers.get('location')).toContain('authError=invalid_link');
+  const success = await h.request(link.pathname, { method: 'POST', headers: { ...headers, Cookie: cookie(page, 'annual_cal_magic_csrf') }, body });
+  expect(success.headers.get('location')).toBe(`${config.appUrl}/`);
+  expect(cookie(success, 'annual_cal_session')).toBeTruthy();
 });

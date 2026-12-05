@@ -27,6 +27,7 @@ export interface Repository {
   deleteSession(tokenHash: string): Promise<void>;
   deleteExpiredSessions(now: Date): Promise<void>;
   createMagicLink(input: MagicInput): Promise<void>;
+  peekMagicLink(tokenHash: string, now: Date): Promise<{ email: string } | null>;
   consumeMagicLink(tokenHash: string, now: Date): Promise<{ email: string } | null>;
   listPlans(userId: string): Promise<PlanSummaryDto[]>;
   getPlanByYear(userId: string, year: number): Promise<PlanSummaryDto | null>;
@@ -98,6 +99,10 @@ export class InMemoryRepository implements Repository {
   async createMagicLink(input: MagicInput) {
     if (this.magicLinks.has(input.tokenHash)) throw new Error('Duplicate magic link');
     this.magicLinks.set(input.tokenHash, structuredClone({ ...input, email: normalizeEmail(input.email), usedAt: null }));
+  }
+  async peekMagicLink(tokenHash: string, now: Date) {
+    const link = this.magicLinks.get(tokenHash);
+    return link && !link.usedAt && link.expiresAt > now ? { email: link.email } : null;
   }
   async consumeMagicLink(tokenHash: string, now: Date) {
     const link = this.magicLinks.get(tokenHash);
@@ -223,6 +228,7 @@ export class PostgresRepository implements Repository {
   async deleteSession(hash: string) { await this.pool.query('DELETE FROM sessions WHERE token_hash=$1', [hash]); }
   async deleteExpiredSessions(now: Date) { await this.pool.query('DELETE FROM sessions WHERE expires_at<=$1', [now]); }
   async createMagicLink(input: MagicInput) { await this.pool.query('INSERT INTO magic_links(token_hash,email,expires_at) VALUES($1,$2,$3)', [input.tokenHash, normalizeEmail(input.email), input.expiresAt]); }
+  async peekMagicLink(hash: string, now: Date) { return (await this.pool.query<{ email: string }>('SELECT email FROM magic_links WHERE token_hash=$1 AND used_at IS NULL AND expires_at>$2', [hash, now])).rows[0] ?? null; }
   async consumeMagicLink(hash: string, now: Date) { return (await this.pool.query<{ email: string }>('UPDATE magic_links SET used_at=$2 WHERE token_hash=$1 AND used_at IS NULL AND expires_at>$2 RETURNING email', [hash, now])).rows[0] ?? null; }
   private async plansFor(c: Pool | PoolClient, userId: string) { return (await c.query<PlanRow>(`${planQuery} WHERE p.user_id=$1 GROUP BY p.id ORDER BY p.year DESC`, [userId])).rows.map(planDto); }
   async listPlans(userId: string) { return this.plansFor(this.pool, userId); }

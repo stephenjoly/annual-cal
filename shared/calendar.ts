@@ -11,7 +11,7 @@ export function isEntry(value: unknown): value is Entry {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const entry = value as Partial<Entry>;
   return typeof entry.label === 'string' && entry.label.length <= 16
-    && typeof entry.notes === 'string'
+    && !entry.label.includes('\0') && typeof entry.notes === 'string' && !entry.notes.includes('\0')
     && (entry.category === null || CATEGORIES.includes(entry.category as Category));
 }
 export function isBlankEntry(entry: Entry): boolean {

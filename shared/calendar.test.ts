@@ -25,3 +25,7 @@ describe('shared calendar contract', () => {
     expect(isEligibleYear(2029, now)).toBe(true);
   });
 });
+
+it.each(['label', 'notes'])('rejects NUL bytes in %s', field => {
+  expect(isEntry({ label: '', notes: '', category: null, [field]: 'a\0b' })).toBe(false);
+});
