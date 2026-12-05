@@ -42,6 +42,18 @@ describe('holiday engine', () => {
       [date, [{ name, type: name === 'Civic Holiday' ? 'optional' : 'public' }]])));
   });
 
+  it('recomputes Ontario holidays for each active annual plan year', () => {
+    const days2026 = engine.getHolidaysForYear(2026, ontario);
+    const days2027 = engine.getHolidaysForYear(2027, ontario);
+    expect(days2026['2026-02-16']).toEqual([{ name: 'Family Day', type: 'public' }]);
+    expect(days2026['2026-04-03']).toEqual([{ name: 'Good Friday', type: 'public' }]);
+    expect(days2027['2027-02-15']).toEqual([{ name: 'Family Day', type: 'public' }]);
+    expect(days2027['2027-03-26']).toEqual([{ name: 'Good Friday', type: 'public' }]);
+    expect(Object.keys(days2026).every(date => date.startsWith('2026-'))).toBe(true);
+    expect(Object.keys(days2027).every(date => date.startsWith('2027-'))).toBe(true);
+    expect(engine.getHolidaysForYear(2026, ontario)).toEqual(days2026);
+  });
+
   it('supports national Canada without Ontario-only holidays', () => {
     expect(engine.getHolidaysForYear(2027, locale('CA'))).toEqual({
       '2027-01-01': [{ name: 'New Year’s Day', type: 'public' }],

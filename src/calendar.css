@@ -778,8 +778,117 @@ h2 {
   }
 }
 
+/* Account surfaces share the wall planner's paper, ink and quiet borders. */
+body { min-width: 0; }
+.navbar { min-width: 0; }
+.brand { flex-shrink: 0; }
+.navbar nav { gap: 20px; flex-shrink: 0; }
+.navbar nav a {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 2px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.navbar nav a:hover { color: #435a3d; }
+.account-controls { margin-left: auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.account-controls a { color: var(--ink); text-decoration: none; white-space: nowrap; }
+.account-button { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.demo-indicator { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.quiet-loading { padding: 48px 0; color: var(--muted); font-size: 14px; }
+.plan-status { color: var(--muted); font-size: 13px; }
+.calendar-footer span:first-child { display: inline; }
+.day-cell:disabled { opacity: 1; }
+.day-cell:disabled:hover { box-shadow: none; }
+.auth-dialog, .delete-plan-dialog { border: 1px solid var(--line); }
+.auth-dialog p, .delete-plan-dialog p { line-height: 1.6; }
+.google-button { display: block; text-align: center; text-decoration: none; padding: 12px 16px; }
+.auth-divider { display: flex; align-items: center; gap: 12px; margin: 24px 0; color: var(--muted); font-size: 12px; }
+.auth-divider::before, .auth-divider::after { content: ''; height: 1px; flex: 1; background: var(--line); }
+.magic-link-form { display: grid; gap: 12px; }
+.magic-link-form input[type="email"] {
+  width: 100%; min-width: 0; padding: 11px 12px; border: 1px solid #b8c0b1;
+  border-radius: 5px; background: #fff; color: var(--ink); font-size: 14px;
+}
+.magic-link-form .save-button { min-height: 44px; margin-top: 4px; }
+.auth-sent { font-size: 14px; overflow-wrap: anywhere; }
+.onboarding-flow {
+  max-width: 640px; margin: 64px auto; padding: 40px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--paper);
+}
+.onboarding-flow h1 { font-size: 28px; text-wrap: balance; }
+.onboarding-flow p { font-size: 15px; line-height: 1.65; margin: 20px 0; }
+.onboarding-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
+.onboarding-years { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 28px 0; }
+.onboarding-year { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 12px; padding: 24px 16px; border-color: var(--line); }
+.onboarding-year strong { font-size: 16px; font-weight: 600; }
+.onboarding-year span { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.onboarding-year:hover:not(:disabled) { border-color: #435a3d; background: #f0f1e9; }
+.onboarding-progress { display: flex; justify-content: space-between; align-items: center; margin-top: 36px; color: var(--muted); font-size: 12px; }
+.onboarding-dots { display: flex; gap: 8px; }
+.onboarding-dots span { width: 7px; height: 7px; border: 1px solid #62695f; border-radius: 50%; }
+.onboarding-dots .active { background: #435a3d; border-color: #435a3d; }
+.year-switcher { position: relative; min-width: 0; }
+.year-switcher-trigger { display: inline-flex; align-items: center; gap: 10px; text-align: left; border: 0; padding: 4px 6px; margin: -4px -6px; border-radius: 4px; background: transparent; font: inherit; letter-spacing: inherit; }
+.year-switcher-trigger svg { flex-shrink: 0; }
+.year-switcher-trigger:hover:not(:disabled) { background: #e8ecdf; }
+.year-switcher-menu { position: absolute; top: calc(100% + 12px); left: 0; z-index: 10; width: 268px; max-width: calc(100vw - 40px); max-height: min(420px, 65dvh); overflow-y: auto; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); box-shadow: 0 2px 8px #303a3318; }
+.year-switcher-menu button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 3px; background: transparent; text-align: left; font-size: 14px; }
+.year-switcher-menu button:hover, .year-switcher-menu button[aria-checked="true"] { background: #edf0e7; }
+.year-switcher-plan .plan-entry-count { margin-left: auto; }
+.year-switcher-plan { padding-right: 32px !important; position: relative; }
+.year-switcher-plan > svg { position: absolute; right: 8px; }
+.year-switcher-separator { height: 1px; margin: 6px 0; background: var(--line); }
+.plan-entry-count, .plan-updated { font-size: 12px; color: var(--muted); }
+.profile-plans { max-width: 680px; margin: 12px auto 64px; }
+.profile-back { margin-bottom: 28px; }
+.profile-account { margin: 28px 0 40px; padding: 24px; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
+.profile-account h2, .manage-plans h2 { font-size: 21px; }
+.profile-name { margin: 20px 0 4px; font-weight: 550; }
+.profile-email { overflow-wrap: anywhere; font-size: 14px; }
+.signin-badge { display: inline-block; color: var(--muted); font-size: 12px; margin-right: 20px; }
+.plan-list { list-style: none; padding: 0; margin: 20px 0 32px; }
+.plan-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 24px 0; border-bottom: 1px solid var(--line); }
+.plan-details { min-width: 0; }
+.plan-details h3 { display: inline; font-size: 22px; font-weight: 550; margin: 0 12px 0 0; }
+.plan-updated { line-height: 1.5; margin: 8px 0; }
+.active-plan-badge { font-size: 12px; color: #435a3d; font-weight: 600; }
+.plan-actions { display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
+.create-plans { display: flex; flex-wrap: wrap; gap: 12px; }
+.create-plans h3 { flex-basis: 100%; margin: 0 0 4px; font-size: 15px; font-weight: 550; }
+.delete-plan-button { background: #805146; }
+.delete-plan-button:hover { background: #694137; }
+@media (max-width: 900px) {
+  .navbar { gap: 24px; }
+  .account-button { max-width: 180px; }
+  .onboarding-flow { margin: 40px auto; }
+}
+@media (max-width: 540px) {
+  .navbar { gap: 12px; flex-wrap: wrap; height: auto; min-height: 60px; padding: 10px 12px 0; }
+  .navbar nav { order: 3; width: 100%; height: 44px; gap: 24px; }
+  .account-controls { max-width: calc(100% - 126px); gap: 8px; }
+  .account-button { max-width: 100%; }
+  .demo-indicator { display: none; }
+  .navbar .secondary-button { min-height: 40px; }
+  .onboarding-flow { margin: 20px auto; padding: 24px 20px; }
+  .onboarding-flow h1 { font-size: 25px; }
+  .onboarding-years { grid-template-columns: 1fr; }
+  .onboarding-actions { flex-direction: column; }
+  .onboarding-year { min-height: 96px; }
+  .profile-plans { margin-top: 4px; }
+  .profile-account { padding: 20px; }
+  .plan-row { align-items: flex-start; gap: 12px; }
+  .plan-actions { gap: 8px; }
+  .plan-actions button, .create-plans button, .onboarding-actions button, .onboarding-back { min-height: 44px; }
+  .calendar-scroll { max-height: calc(100dvh - 354px); }
+  .icon-button { min-width: 40px; min-height: 40px; }
+  .editor-actions { flex-wrap: wrap; }
+  .delete-plan-dialog .editor-actions { flex-wrap: nowrap; }
+}
+
 /* Locale preferences stay independent of the calendar's editable plans. */
-.header-actions {
+.account-controls {
   margin-left: auto;
   display: flex;
   align-items: center;
@@ -1038,7 +1147,7 @@ h2 {
     width: 19px;
     height: 19px;
   }
-  .header-actions {
+  .account-controls {
     position: relative;
     gap: 10px;
   }
@@ -1060,4 +1169,16 @@ h2 {
   .locale-popover {
     right: 0;
   }
+}
+
+/* Keep the locale and account controls within the compact navigation. */
+.account-controls > .secondary-button { flex-shrink: 0; }
+.account-controls > .account-button { flex-shrink: 1; min-width: 48px; }
+@media (max-width: 540px) {
+  .navbar { padding: 10px 12px 0; }
+  .account-controls { position: relative; }
+  .locale-picker { flex-shrink: 0; }
+  .locale-trigger { max-width: 110px; min-height: 40px; }
+  .locale-popover { right: 0; }
+  .account-controls > .account-button { max-width: 110px; }
 }
