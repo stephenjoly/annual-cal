@@ -2,6 +2,8 @@
 
 A wall calendar for the browser. Scan a 12 × 31 year sheet, add short labels, notes and category colors, or switch to Month and Week views.
 
+The locale picker beside Sign in or the account control defaults to Ontario, Canada. Choose a country and, where supported, a province, state or region, or turn holidays off. Holidays appear as a read-only overlay in every view. The picker changes holidays only; week start and date formatting stay the same.
+
 [Open the calendar](https://annual-cal.stephenjoly.net/) · [Try the sample calendar](https://annual-cal.stephenjoly.net/?demo=1)
 
 ## Your calendar
@@ -9,6 +11,8 @@ A wall calendar for the browser. Scan a 12 × 31 year sheet, add short labels, n
 Without an account, the current year opens with edits saved in this browser. Clearing site data erases local edits. Sign in with Google or a passwordless email link delivered by Resend to sync annual plans across devices. First sign-in offers optional carry-over of local current/next-year entries, followed by a two-step Welcome / Choose year flow when starting fresh.
 
 Create plans for this year or next year: 2026 and 2027 during 2026, rolling forward automatically. Existing plans stay accessible after rollover. The year heading switches plans; Plans opens Profile / Manage Plans, where you can create, open, delete plans or sign out. Your last-viewed plan opens on return. The sample calendar uses isolated browser storage and never accesses accounts or personal entries.
+
+The locale choice stays on this device, separately for personal and demo mode, and holidays follow the active annual plan year. Run `npm test` for storage, holiday, shared calendar, auth, plan, startup and API integration checks; `npm run build` builds the client, server and SQL migrations.
 
 ## Development
 

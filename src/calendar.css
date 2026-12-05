@@ -10,6 +10,8 @@
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  --holiday: #a85d3b;
+  --holiday-past: #e8b496;
   --paper: #fbfbf7;
   --line: #d9dcd2;
   --muted: #62695f;
@@ -48,7 +50,8 @@ textarea {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
-textarea:focus-visible {
+textarea:focus-visible,
+select:focus-visible {
   outline: 2px solid #435d46;
   outline-offset: 3px;
 }
@@ -96,7 +99,6 @@ textarea {
   font-weight: 600;
 }
 .signin {
-  margin-left: auto;
   color: var(--muted);
   font-size: 13px;
 }
@@ -739,7 +741,7 @@ h2 {
 .day-cell.compact,
 .month-name,
 .year-grid .invalid-day {
-  height: max(64px, calc((100dvh - 276px) / 12));
+  height: max(66px, calc((100dvh - 276px) / 12));
 }
 .day-cell.compact {
   padding: 3px;
@@ -756,7 +758,7 @@ h2 {
   font-size: 9px;
 }
 .compact .entry-label {
-  font-size: 10.5px;
+  font-size: 10px;
   line-height: 1.05;
   font-weight: 500;
   margin: 0;
@@ -883,4 +885,300 @@ body { min-width: 0; }
   .icon-button { min-width: 40px; min-height: 40px; }
   .editor-actions { flex-wrap: wrap; }
   .delete-plan-dialog .editor-actions { flex-wrap: nowrap; }
+}
+
+/* Locale preferences stay independent of the calendar's editable plans. */
+.account-controls {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+.signin,
+.brand {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.locale-picker {
+  position: relative;
+  min-width: 0;
+}
+.locale-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
+  border: 1px solid #cbd2c4;
+  background: var(--paper);
+  border-radius: 5px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+}
+.locale-trigger > svg {
+  flex-shrink: 0;
+}
+.locale-label-full {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.locale-trigger:hover {
+  background: #e8ecdf;
+}
+.locale-trigger.holidays-disabled {
+  color: var(--muted);
+}
+.locale-label-compact {
+  display: none;
+}
+.locale-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 25;
+  width: 292px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 78px);
+  overflow-y: auto;
+  padding: 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px #1f27211a;
+}
+.locale-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.locale-heading h2 {
+  font-size: 16px;
+  letter-spacing: -0.015em;
+}
+.locale-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.locale-toggle input {
+  margin: 0;
+  accent-color: #435a3d;
+}
+.locale-field {
+  display: block;
+  font-size: 12px;
+  margin: 18px 0 6px;
+}
+.locale-popover select {
+  display: block;
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid #b8c0b1;
+  border-radius: 4px;
+  padding: 8px;
+}
+.locale-popover select:disabled {
+  opacity: 0.55;
+}
+.locale-load-note {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  margin: 18px 0;
+}
+.locale-load-note button {
+  padding: 4px 8px;
+  margin-top: 6px;
+}
+.locale-summary {
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+  padding-top: 12px;
+  font-size: 12px;
+}
+.locale-summary p {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.legend-holiday-hidden,
+.holiday-caption-hidden {
+  visibility: hidden;
+}
+.swatch.holiday-swatch {
+  width: 14px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--holiday);
+}
+.holiday-bar {
+  position: absolute;
+  height: 12px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  padding: 0 3px 2px;
+}
+.holiday-bar-line {
+  display: block;
+  width: 100%;
+  height: 3px;
+  flex-shrink: 0;
+  border-radius: 2px;
+  background: var(--holiday);
+}
+.holiday-bar:hover .holiday-bar-line {
+  height: 4px;
+}
+.day-cell.compact.has-holiday {
+  padding-bottom: 7px;
+}
+.day-cell.compact.has-holiday .notes-mark {
+  bottom: 6px;
+  right: 0;
+}
+.day-cell.compact.today .holiday-bar {
+  padding: 0 5px 5px;
+}
+.holiday-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: auto;
+  padding-top: 8px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: #7d432d;
+  min-width: 0;
+}
+.holiday-caption-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.holiday-caption:hover .holiday-bar-line {
+  background: #8f4b2d;
+}
+.day-cell.past .holiday-bar-line {
+  background: var(--holiday-past);
+}
+.day-cell.past .holiday-caption {
+  color: #ffe5d5;
+}
+.holiday-tooltip {
+  position: fixed;
+  pointer-events: none;
+  z-index: 30;
+  max-width: 240px;
+  background: #2b342d;
+  color: #fbfbf7;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.35;
+  box-shadow: 0 6px 18px #1f272133;
+  overflow-wrap: anywhere;
+}
+.holiday-tooltip > span {
+  display: block;
+}
+.holiday-tooltip > span::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 10px;
+  height: 3px;
+  margin-right: 6px;
+  background: var(--holiday-past);
+  border-radius: 2px;
+}
+.editor-date:has(+ .editor-holidays) {
+  margin-bottom: 14px;
+}
+.editor-holidays {
+  background: #f3eae2;
+  border-left: 3px solid var(--holiday);
+  border-radius: 4px;
+  padding: 8px 11px;
+  margin: 0 0 22px;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.editor-holidays strong {
+  display: block;
+  font-weight: 550;
+  margin-bottom: 3px;
+}
+.editor-holidays span {
+  display: block;
+}
+@media (max-width: 900px) and (min-width: 541px) {
+  .soon {
+    display: none;
+  }
+  .locale-trigger {
+    max-width: 210px;
+  }
+}
+@media (max-width: 540px) {
+  .navbar {
+    gap: 12px;
+    padding: 0 12px;
+  }
+  .navbar nav {
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+  .brand {
+    font-size: 16px;
+    gap: 5px;
+  }
+  .brand svg {
+    width: 19px;
+    height: 19px;
+  }
+  .account-controls {
+    position: relative;
+    gap: 10px;
+  }
+  .locale-picker {
+    position: static;
+  }
+  .locale-trigger {
+    padding: 6px;
+    gap: 4px;
+    font-size: 11px;
+  }
+  .locale-label-full {
+    display: none;
+  }
+  .locale-label-compact {
+    display: inline;
+    white-space: nowrap;
+  }
+  .locale-popover {
+    right: 0;
+  }
+}
+
+/* Keep the locale and account controls within the compact navigation. */
+.account-controls > .secondary-button { flex-shrink: 0; }
+.account-controls > .account-button { flex-shrink: 1; min-width: 48px; }
+@media (max-width: 540px) {
+  .navbar { padding: 10px 12px 0; }
+  .account-controls { position: relative; }
+  .locale-picker { flex-shrink: 0; }
+  .locale-trigger { max-width: 110px; min-height: 40px; }
+  .locale-popover { right: 0; }
+  .account-controls > .account-button { max-width: 110px; }
 }

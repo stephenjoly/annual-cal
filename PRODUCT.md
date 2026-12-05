@@ -8,6 +8,10 @@ New plans can be created for this year and next year (2026 and 2027 in 2026), ro
 
 The `?demo=1` route uses synthetic current-year entries and separate browser storage. It never checks accounts, imports personal entries or writes to cloud plans.
 
+The top-right locale picker sits beside the Sign in or account control. It defaults to Ontario, Canada (`CA` / `ON`), supports country and available province, state or region choices, and can turn holidays off. In v1 it controls only the holiday overlay, not week start or date formatting. Holidays are read-only context in Year, Month and Week views and do not become personal entries.
+
+Locale choices are saved on this device, separately for personal and demo mode. Holidays update to match the active annual plan year.
+
 ## Stack
 
 React, TypeScript and Vite; Node 22 with Hono serves the API and built SPA. PostgreSQL is managed inside the same Dokploy project. Google OAuth and Resend provide optional passwordless sign-in.
