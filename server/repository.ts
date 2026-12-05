@@ -26,6 +26,7 @@ export interface Repository {
   extendSession(tokenHash: string, expiresAt: Date): Promise<void>;
   deleteSession(tokenHash: string): Promise<void>;
   deleteExpiredSessions(now: Date): Promise<void>;
+  deleteExpiredMagicLinks(now: Date): Promise<void>;
   createMagicLink(input: MagicInput): Promise<void>;
   peekMagicLink(tokenHash: string, now: Date): Promise<{ email: string } | null>;
   consumeMagicLink(tokenHash: string, now: Date): Promise<{ email: string } | null>;
@@ -96,6 +97,7 @@ export class InMemoryRepository implements Repository {
   async extendSession(tokenHash: string, expiresAt: Date) { const s = this.sessions.get(tokenHash); if (s) s.expiresAt = new Date(expiresAt); }
   async deleteSession(tokenHash: string) { this.sessions.delete(tokenHash); }
   async deleteExpiredSessions(now: Date) { for (const [key, s] of this.sessions) if (s.expiresAt <= now) this.sessions.delete(key); }
+  async deleteExpiredMagicLinks(now: Date) { for (const [key, link] of this.magicLinks) if (link.expiresAt <= now) this.magicLinks.delete(key); }
   async createMagicLink(input: MagicInput) {
     if (this.magicLinks.has(input.tokenHash)) throw new Error('Duplicate magic link');
     this.magicLinks.set(input.tokenHash, structuredClone({ ...input, email: normalizeEmail(input.email), usedAt: null }));
@@ -227,6 +229,7 @@ export class PostgresRepository implements Repository {
   async extendSession(hash: string, expiry: Date) { await this.pool.query('UPDATE sessions SET expires_at=$2 WHERE token_hash=$1', [hash, expiry]); }
   async deleteSession(hash: string) { await this.pool.query('DELETE FROM sessions WHERE token_hash=$1', [hash]); }
   async deleteExpiredSessions(now: Date) { await this.pool.query('DELETE FROM sessions WHERE expires_at<=$1', [now]); }
+  async deleteExpiredMagicLinks(now: Date) { await this.pool.query('DELETE FROM magic_links WHERE expires_at <= $1', [now]); }
   async createMagicLink(input: MagicInput) { await this.pool.query('INSERT INTO magic_links(token_hash,email,expires_at) VALUES($1,$2,$3)', [input.tokenHash, normalizeEmail(input.email), input.expiresAt]); }
   async peekMagicLink(hash: string, now: Date) { return (await this.pool.query<{ email: string }>('SELECT email FROM magic_links WHERE token_hash=$1 AND used_at IS NULL AND expires_at>$2', [hash, now])).rows[0] ?? null; }
   async consumeMagicLink(hash: string, now: Date) { return (await this.pool.query<{ email: string }>('UPDATE magic_links SET used_at=$2 WHERE token_hash=$1 AND used_at IS NULL AND expires_at>$2 RETURNING email', [hash, now])).rows[0] ?? null; }

@@ -48,6 +48,25 @@ describe('InMemoryRepository', () => {
     await repo.createSession({ tokenHash: 's', userId: u.id, expiresAt: new Date(+now + 1000) });
     await repo.deleteSession('s'); expect(await repo.findSessionWithUser('s', now)).toBeNull();
   });
+  it('deletes expired magic links at the cutoff while preserving active links', async () => {
+    const repo = new InMemoryRepository();
+    const now = new Date('2026-06-01T00:00:00Z');
+    const earlier = new Date(+now - 2000);
+    for (const [tokenHash, offset] of [['expired', -1000], ['boundary', 0], ['active', 1000], ['used', -1000]] as const) {
+      await repo.createMagicLink({ tokenHash, email: 'person@example.com', expiresAt: new Date(+now + offset) });
+    }
+    await repo.consumeMagicLink('used', earlier);
+    await repo.deleteExpiredMagicLinks(now);
+    // Looking before expiry distinguishes actual deletion from expiry filtering.
+    for (const tokenHash of ['expired', 'boundary', 'used']) {
+      expect(await repo.peekMagicLink(tokenHash, earlier)).toBeNull();
+      await expect(repo.createMagicLink({ tokenHash, email: 'person@example.com', expiresAt: now })).resolves.toBeUndefined();
+    }
+    expect(await repo.peekMagicLink('active', now)).toEqual({ email: 'person@example.com' });
+    expect(await repo.consumeMagicLink('active', now)).toEqual({ email: 'person@example.com' });
+    await repo.deleteExpiredMagicLinks(now);
+    await expect(repo.createMagicLink({ tokenHash: 'active', email: 'person@example.com', expiresAt: now })).rejects.toThrow('Duplicate');
+  });
   it('creates a unique plan per user and year and prevents cross-user selection', async () => {
     const repo = new InMemoryRepository(); const u = await repo.upsertUserFromEmail('a@example.com');
     const other = await repo.upsertUserFromEmail('b@example.com');
@@ -124,4 +143,12 @@ it('uses a read-only, parameterized PostgreSQL peek with expiry and single-use c
   expect(await repo.peekMagicLink('synthetic-hash', now)).toEqual({ email: 'test@example.com' });
   expect(query).toHaveBeenCalledWith('SELECT email FROM magic_links WHERE token_hash=$1 AND used_at IS NULL AND expires_at>$2', ['synthetic-hash', now]);
   expect(await repo.peekMagicLink('used-hash', now)).toBeNull();
+});
+
+it('prunes PostgreSQL magic links with an inclusive, parameterized expiry cutoff', async () => {
+  const query = vi.fn().mockResolvedValue({ rows: [], rowCount: 2 });
+  const repo = new PostgresRepository({ query } as unknown as import('pg').Pool);
+  const now = new Date('2026-06-01');
+  await expect(repo.deleteExpiredMagicLinks(now)).resolves.toBeUndefined();
+  expect(query).toHaveBeenCalledExactlyOnceWith('DELETE FROM magic_links WHERE expires_at <= $1', [now]);
 });
