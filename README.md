@@ -2,7 +2,7 @@
 
 A 2027 wall calendar for the browser. Each month occupies one row across the year sheet. Pick any day to add a short label, longer notes, or a category color. Use the Month and Week controls to look more closely at a date.
 
-[Open the calendar](https://annual-cal.staging.stephenjoly.net/) · [Try the sample calendar](https://annual-cal.staging.stephenjoly.net/?demo=1)
+[Open the calendar](https://annual-cal.stephenjoly.net/) · [Try the sample calendar](https://annual-cal.stephenjoly.net/?demo=1)
 
 ## Your calendar
 
