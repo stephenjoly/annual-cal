@@ -26,12 +26,16 @@ export function AuthModal({ open, authProviders, initialError, onClose }: AuthMo
     setSentEmail('');
     setBusy(false);
     element.showModal();
+    const preferred = authProviders.google
+      ? element.querySelector<HTMLAnchorElement>('.google-button')
+      : authProviders.magicLink ? emailInput.current : element.querySelector<HTMLButtonElement>('.icon-button');
+    preferred?.focus();
     return () => {
       requestId.current += 1;
       element.close();
       if (previousFocus?.isConnected) previousFocus.focus();
     };
-  }, [open, initialError]);
+  }, [open, initialError, authProviders.google, authProviders.magicLink]);
 
   async function sendLink() {
     if (busy) return;
@@ -59,7 +63,7 @@ export function AuthModal({ open, authProviders, initialError, onClose }: AuthMo
       }}>
       <div className="editor-heading">
         <h2 id={`${id}-title`}>Sign in to Annual Cal</h2>
-        <button type="button" className="icon-button" aria-label="Close sign in" onClick={onClose} autoFocus>
+        <button type="button" className="icon-button" aria-label="Close sign in" onClick={onClose}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
         </button>
       </div>

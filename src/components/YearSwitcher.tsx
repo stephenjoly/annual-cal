@@ -17,7 +17,7 @@ export function YearSwitcher({ activeYear, displayTitle, plans, eligibleYears, b
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const id = useId();
-  const availablePlans = plans.filter(plan => eligibleYears.includes(plan.year)).sort((a, b) => a.year - b.year);
+  const availablePlans = [...plans].sort((a, b) => a.year - b.year);
   const missingYears = eligibleYears.filter(year => !plans.some(plan => plan.year === year));
 
   function close(restoreFocus = true) {

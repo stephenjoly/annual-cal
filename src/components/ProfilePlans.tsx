@@ -107,7 +107,7 @@ export function ProfilePlans({ user, plans, activePlanId, eligibleYears, onOpenP
         }}>
         {deleting && <>
           <h2 id={`${id}-delete-title`}>Delete your {deleting.year} annual plan?</h2>
-          <p id={`${id}-delete-description`}>All {deleting.entryCount} saved {deleting.entryCount === 1 ? 'day' : 'days'} in this plan will be permanently removed.</p>
+          <p id={`${id}-delete-description`}>{deleting.entryCount === 0 ? 'This empty plan will be permanently removed.' : `All ${deleting.entryCount} saved ${deleting.entryCount === 1 ? 'day' : 'days'} in this plan will be permanently removed.`}</p>
           {deleteError && <p className="save-error" role="alert">{deleteError}</p>}
           <div className="editor-actions" aria-busy={busy === 'delete'}>
             <button type="button" className="secondary-button" autoFocus disabled={busy !== null} onClick={cancelDelete}>Cancel</button>
