@@ -1,7 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent } from "react";
-import { loadEntries, saveEntry } from "./storage";
+import {
+  loadEntries,
+  saveEntry,
+  loadHolidayLocale,
+  saveHolidayLocale,
+} from "./storage";
 import type { Category, Entry } from "./storage";
+import { formatLocaleFallback, loadHolidayEngine } from "./holidays";
+import type { HolidayEngine, HolidayInfo, HolidayLocale } from "./holidays";
 import "./calendar.css";
 
 const YEAR = 2027;
@@ -64,6 +71,39 @@ export default function App() {
   const [entries, setEntries] = useState<Record<string, Entry>>(() =>
     loadEntries(demo),
   );
+  const [locale, setLocale] = useState(() => loadHolidayLocale(demo));
+  const [engine, setEngine] = useState<HolidayEngine | null>(null);
+  const [engineFailed, setEngineFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [localeOpen, setLocaleOpen] = useState(false);
+  const [localeSaveFailed, setLocaleSaveFailed] = useState(false);
+  const localePicker = useRef<HTMLDivElement>(null);
+  const localeTrigger = useRef<HTMLButtonElement>(null);
+  const localePopover = useRef<HTMLDivElement>(null);
+  const [tooltip, setTooltip] = useState<{
+    date: string;
+    holidays: HolidayInfo[];
+    anchor: DOMRect;
+  } | null>(null);
+  const tooltipElement = useRef<HTMLDivElement>(null);
+  const [tooltipPosition, setTooltipPosition] = useState({ left: 12, top: 0 });
+  const holidaysByDate = useMemo(
+    () =>
+      engine && locale.enabled ? engine.getHolidaysForYear(YEAR, locale) : {},
+    [engine, locale],
+  );
+  const holidayCount = Object.values(holidaysByDate).reduce(
+    (count, holidays) => count + holidays.length,
+    0,
+  );
+  const localeLabel = engine
+    ? engine.formatLocaleLabel(locale)
+    : formatLocaleFallback(locale);
+  const countries = useMemo(() => engine?.getCountries() ?? [], [engine]);
+  const states = useMemo(
+    () => engine?.getStates(locale.country) ?? [],
+    [engine, locale.country],
+  );
   const [today, setToday] = useState(() => keyOf(new Date()));
   const [selected, setSelected] = useState(() =>
     new Date().getFullYear() === YEAR ? keyOf(new Date()) : `${YEAR}-01-01`,
@@ -78,6 +118,112 @@ export default function App() {
   const selectedDate = dateOf(selected);
   const month = selectedDate.getMonth();
   const weekStart = startOfWeek(selectedDate);
+
+  useEffect(() => {
+    let active = true;
+    setEngineFailed(false);
+    loadHolidayEngine()
+      .then((loaded) => {
+        if (!active) return;
+        setLocale((current) => {
+          const normalized = loaded.normalizeLocale(current);
+          return normalized.country === current.country &&
+            normalized.state === current.state
+            ? current
+            : normalized;
+        });
+        setEngine(loaded);
+      })
+      .catch(() => {
+        if (active) setEngineFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [loadAttempt]);
+
+  useEffect(() => {
+    if (!localeOpen) return;
+    const primaryControl =
+      localePopover.current?.querySelector<HTMLElement>("input, select") ??
+      localePopover.current?.querySelector<HTMLElement>("button");
+    primaryControl?.focus();
+    const outside = (event: PointerEvent) => {
+      if (!localePicker.current?.contains(event.target as Node))
+        setLocaleOpen(false);
+    };
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setLocaleOpen(false);
+        localeTrigger.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [localeOpen]);
+
+  useEffect(() => {
+    setTooltip(null);
+  }, [view, locale]);
+  useEffect(() => {
+    const dismiss = () => setTooltip(null);
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") dismiss();
+    };
+    // Capture catches scrolls from the calendar sheet as well as the window.
+    window.addEventListener("scroll", dismiss, true);
+    window.addEventListener("resize", dismiss);
+    window.addEventListener("keydown", escape);
+    return () => {
+      window.removeEventListener("scroll", dismiss, true);
+      window.removeEventListener("resize", dismiss);
+      window.removeEventListener("keydown", escape);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (!tooltip || !tooltipElement.current) return;
+    const { width, height } = tooltipElement.current.getBoundingClientRect();
+    const { anchor } = tooltip;
+    const sheet = document.querySelector(".calendar-scroll");
+    const stickyHeaderBottom =
+      sheet?.querySelector(".column-head")?.getBoundingClientRect().bottom ?? 0;
+    const above = anchor.top - height - 8;
+    setTooltipPosition({
+      left: Math.max(
+        12,
+        Math.min(
+          anchor.left + anchor.width / 2 - width / 2,
+          window.innerWidth - width - 12,
+        ),
+      ),
+      top:
+        anchor.bottom + height + 12 <= window.innerHeight
+          ? anchor.bottom + 6
+          : Math.max(above, stickyHeaderBottom + 4, 12),
+    });
+  }, [tooltip]);
+
+  function changeLocale(next: HolidayLocale) {
+    setTooltip(null);
+    setLocale(next);
+    setLocaleSaveFailed(!saveHolidayLocale(demo, next));
+  }
+  function closeLocale() {
+    setLocaleOpen(false);
+    localeTrigger.current?.focus();
+  }
+  function showHolidayTooltip(
+    date: string,
+    holidays: HolidayInfo[],
+    anchor: HTMLElement,
+  ) {
+    setTooltip({ date, holidays, anchor: anchor.getBoundingClientRect() });
+  }
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -125,6 +271,8 @@ export default function App() {
   }, [view, selected]);
 
   function openEditor(key: string) {
+    setLocaleOpen(false);
+    setTooltip(null);
     returnFocus.current = document.activeElement as HTMLElement;
     setSelected(key);
     setDraft({ ...(entries[key] || emptyEntry()) });
@@ -216,6 +364,7 @@ export default function App() {
   function dayButton(date: Date, compact = false) {
     const key = keyOf(date);
     const entry = entries[key];
+    const dayHolidays = holidaysByDate[key];
     const isPast = key < today;
     const weekend = date.getDay() === 0 || date.getDay() === 6;
     return (
@@ -224,10 +373,26 @@ export default function App() {
         type="button"
         data-date={key}
         tabIndex={selected === key ? 0 : -1}
-        className={`day-cell${compact ? " compact" : ""}${weekend ? " weekend" : ""}${isPast ? " past" : ""}${key === today ? " today" : ""}${selected === key ? " selected" : ""}${entry?.category ? ` category-${entry.category.toLowerCase()}` : ""}`}
-        aria-label={`${longDate(date)}${key === today ? ", today" : ""}${entry?.label ? `, ${entry.label}` : ""}${entry?.category ? `, ${entry.category}` : ""}${entry?.notes ? ", has notes" : ""}. Edit day`}
+        className={`day-cell${compact ? " compact" : ""}${dayHolidays?.length ? " has-holiday" : ""}${weekend ? " weekend" : ""}${isPast ? " past" : ""}${key === today ? " today" : ""}${selected === key ? " selected" : ""}${entry?.category ? ` category-${entry.category.toLowerCase()}` : ""}`}
+        aria-label={`${longDate(date)}${key === today ? ", today" : ""}${entry?.label ? `, ${entry.label}` : ""}${entry?.category ? `, ${entry.category}` : ""}${entry?.notes ? ", has notes" : ""}${dayHolidays?.length ? `, holiday: ${dayHolidays.map((holiday) => holiday.name).join("; ")}` : ""}. Edit day`}
         aria-current={key === today ? "date" : undefined}
-        onFocus={() => setSelected(key)}
+        aria-describedby={tooltip?.date === key ? "holiday-tooltip" : undefined}
+        onFocus={(event) => {
+          setSelected(key);
+          if (
+            dayHolidays?.length &&
+            event.currentTarget.matches(":focus-visible")
+          ) {
+            showHolidayTooltip(
+              key,
+              dayHolidays,
+              event.currentTarget.querySelector<HTMLElement>(
+                ".holiday-bar, .holiday-caption",
+              ) ?? event.currentTarget,
+            );
+          }
+        }}
+        onBlur={() => setTooltip(null)}
         onKeyDown={(event) => handleDateKey(event, date)}
         onClick={() => openEditor(key)}
       >
@@ -242,6 +407,36 @@ export default function App() {
         {entry?.label && <span className="entry-label">{entry.label}</span>}
         {!compact && entry?.notes && (
           <span className="entry-notes">{entry.notes}</span>
+        )}
+        {compact ? (
+          dayHolidays?.length > 0 && (
+            <span
+              className="holiday-bar"
+              aria-hidden="true"
+              onMouseEnter={(event) =>
+                showHolidayTooltip(key, dayHolidays, event.currentTarget)
+              }
+              onMouseLeave={() => setTooltip(null)}
+            >
+              <span className="holiday-bar-line" />
+            </span>
+          )
+        ) : (
+          <span
+            className={`holiday-caption${dayHolidays?.length ? "" : " holiday-caption-hidden"}`}
+            aria-hidden="true"
+            onMouseEnter={(event) =>
+              dayHolidays?.length &&
+              showHolidayTooltip(key, dayHolidays, event.currentTarget)
+            }
+            onMouseLeave={() => setTooltip(null)}
+          >
+            <span className="holiday-bar-line" />
+            <span className="holiday-caption-text">
+              {dayHolidays?.map((holiday) => holiday.name).join(" · ") ||
+                "\u00a0"}
+            </span>
+          </span>
         )}
         {entry?.notes && compact && (
           <span className="notes-mark" aria-hidden="true">
@@ -340,12 +535,188 @@ export default function App() {
             Calendar
           </span>
         </nav>
-        <span
-          className="signin"
-          title="Sign-in is not available in this version"
-        >
-          Sign in <span className="soon">Coming soon</span>
-        </span>
+        <div className="header-actions">
+          <div className="locale-picker" ref={localePicker}>
+            <button
+              type="button"
+              ref={localeTrigger}
+              className={`locale-trigger${locale.enabled ? "" : " holidays-disabled"}`}
+              aria-haspopup="dialog"
+              aria-expanded={localeOpen}
+              aria-controls="locale-popover"
+              aria-label={`Holiday locale: ${localeLabel}`}
+              onClick={() => {
+                setTooltip(null);
+                setLocaleOpen(!localeOpen);
+              }}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <ellipse cx="12" cy="12" rx="4" ry="9" />
+                <path d="M3 12h18" />
+              </svg>
+              <span className="locale-label-full">{localeLabel}</span>
+              <span className="locale-label-compact">
+                {engine
+                  ? engine.formatLocaleLabel(locale, true)
+                  : formatLocaleFallback(locale, true)}
+              </span>
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                aria-hidden="true"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+            {localeOpen && (
+              <div
+                className="locale-popover"
+                id="locale-popover"
+                role="dialog"
+                aria-label="Holiday locale settings"
+                ref={localePopover}
+              >
+                <div className="locale-heading">
+                  <h2>Holidays &amp; locale</h2>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label="Close holiday locale settings"
+                    onClick={closeLocale}
+                  >
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      aria-hidden="true"
+                    >
+                      <path d="m6 6 12 12M18 6 6 18" />
+                    </svg>
+                  </button>
+                </div>
+                <label className="locale-toggle">
+                  <input
+                    type="checkbox"
+                    checked={locale.enabled}
+                    onChange={(event) =>
+                      changeLocale({ ...locale, enabled: event.target.checked })
+                    }
+                  />
+                  Show holidays on calendar
+                </label>
+                {!engine &&
+                  (engineFailed ? (
+                    <div className="locale-load-note" role="status">
+                      Regions could not be loaded.{" "}
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="locale-load-note" role="status">
+                      Loading regions…
+                    </p>
+                  ))}
+                {engine && (
+                  <>
+                    <label className="locale-field" htmlFor="locale-country">
+                      Country
+                    </label>
+                    <select
+                      id="locale-country"
+                      value={locale.country}
+                      disabled={!locale.enabled}
+                      onChange={(event) =>
+                        changeLocale({
+                          ...locale,
+                          country: event.target.value,
+                          state: "",
+                        })
+                      }
+                    >
+                      {countries.map((country) => (
+                        <option key={country.code} value={country.code}>
+                          {country.name}
+                        </option>
+                      ))}
+                    </select>
+                    {states.length > 0 && (
+                      <>
+                        <label className="locale-field" htmlFor="locale-state">
+                          {locale.country === "CA"
+                            ? "Province / territory"
+                            : locale.country === "US"
+                              ? "State"
+                              : "Region"}
+                        </label>
+                        <select
+                          id="locale-state"
+                          value={locale.state}
+                          disabled={!locale.enabled}
+                          onChange={(event) =>
+                            changeLocale({
+                              ...locale,
+                              state: event.target.value,
+                            })
+                          }
+                        >
+                          <option value="">National only</option>
+                          {states.map((state) => (
+                            <option key={state.code} value={state.code}>
+                              {state.name}
+                            </option>
+                          ))}
+                        </select>
+                      </>
+                    )}
+                  </>
+                )}
+                <div className="locale-summary" aria-live="polite">
+                  <span>
+                    {!locale.enabled
+                      ? "Holidays hidden"
+                      : engine
+                        ? `${holidayCount} ${holidayCount === 1 ? "holiday" : "holidays"} in ${YEAR}`
+                        : "Holiday count available when regions load"}
+                  </span>
+                  <p>
+                    {localeSaveFailed
+                      ? "Could not save this preference. Try changing it again."
+                      : demo
+                        ? "Saved only to this demo calendar."
+                        : "Saved locally until sign-in is available."}
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+          <span
+            className="signin"
+            title="Sign-in is not available in this version"
+          >
+            Sign in <span className="soon">Coming soon</span>
+          </span>
+        </div>
       </header>
       <main>
         <div className="calendar-toolbar">
@@ -417,6 +788,13 @@ export default function App() {
                 {category}
               </span>
             ))}
+            <span
+              className={!locale.enabled ? "legend-holiday-hidden" : undefined}
+              aria-hidden={!locale.enabled ? true : undefined}
+            >
+              <i className="swatch holiday-swatch" />
+              Holiday
+            </span>
           </div>
           <span className="calendar-hint">
             {demo
@@ -466,7 +844,7 @@ export default function App() {
               ))}
               {Array.from({ length: monthWeeks * 7 }, (_, i) => {
                 const date = new Date(
-                  YEAR,
+                  monthStart.getFullYear(),
                   monthStart.getMonth(),
                   monthStart.getDate() + i,
                   12,
@@ -541,6 +919,19 @@ export default function App() {
           {status}
         </p>
       </main>
+      {tooltip && (
+        <div
+          className="holiday-tooltip"
+          role="tooltip"
+          id="holiday-tooltip"
+          ref={tooltipElement}
+          style={tooltipPosition}
+        >
+          {tooltip.holidays.map((holiday) => (
+            <span key={holiday.name}>{holiday.name}</span>
+          ))}
+        </div>
+      )}
       <dialog
         ref={dialog}
         className="day-editor"
@@ -600,6 +991,18 @@ export default function App() {
                 year: "numeric",
               })}
             </p>
+            {holidaysByDate[editing]?.length > 0 && (
+              <div className="editor-holidays">
+                <strong>
+                  {holidaysByDate[editing].length === 1
+                    ? "Holiday"
+                    : "Holidays"}
+                </strong>
+                {holidaysByDate[editing].map((holiday) => (
+                  <span key={holiday.name}>{holiday.name}</span>
+                ))}
+              </div>
+            )}
             <div className="field-label">
               <label htmlFor="day-label">Label</label>
               <span id="label-count">{draft.label.length}/16</span>

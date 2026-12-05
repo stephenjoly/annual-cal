@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { demoEntries } from './demo';
-import { loadEntries, saveEntry, type Entry } from './storage';
+import { loadEntries, saveEntry, loadHolidayLocale, saveHolidayLocale, type Entry } from './storage';
+import { DEFAULT_HOLIDAY_LOCALE } from './holidays';
 
 const entry: Entry = { label: 'A day off', notes: 'Take a walk.', category: 'Personal' };
 let data: Map<string, string>;
@@ -99,5 +100,75 @@ describe('calendar storage', () => {
     expect(loadEntries(true)).toEqual(demoEntries);
     expect(() => saveEntry(false, '2027-02-01', entry)).toThrow('Storage blocked');
     expect(localStorage.setItem).not.toHaveBeenCalled();
+  });
+});
+
+describe('holiday locale storage', () => {
+  it('defaults to independent Ontario locales without writing on load', () => {
+    const first = loadHolidayLocale(false);
+    expect(first).toEqual(DEFAULT_HOLIDAY_LOCALE);
+    first.country = 'US';
+    expect(loadHolidayLocale(false)).toEqual(DEFAULT_HOLIDAY_LOCALE);
+    expect(loadHolidayLocale(true)).toEqual(DEFAULT_HOLIDAY_LOCALE);
+    expect(localStorage.setItem).not.toHaveBeenCalled();
+  });
+
+  it('isolates personal, demo, and entry keys, including disabled and national-only selections', () => {
+    const personal = { enabled: false, country: 'US', state: 'NY' };
+    const demo = { enabled: true, country: 'GB', state: '' };
+    saveEntry(false, '2027-02-01', entry);
+    expect(saveHolidayLocale(false, personal)).toBe(true);
+    expect(saveHolidayLocale(true, demo)).toBe(true);
+    expect(JSON.parse(data.get('annual-cal:personal:locale:v1')!)).toEqual(personal);
+    expect(JSON.parse(data.get('annual-cal:demo:locale:v1')!)).toEqual(demo);
+    expect(loadHolidayLocale(false)).toEqual(personal);
+    expect(loadHolidayLocale(true)).toEqual(demo);
+    expect(loadEntries(false)).toEqual({ '2027-02-01': entry });
+  });
+
+  it.each([
+    '{bad json', 'null', '[]', 'true', '42', '"CA"', '{}',
+    JSON.stringify({ enabled: 'true', country: 'CA', state: 'ON' }),
+    JSON.stringify({ enabled: true, country: '', state: 'ON' }),
+    JSON.stringify({ enabled: true, country: 'C/A', state: 'ON' }),
+    JSON.stringify({ enabled: true, country: 'CA', state: 'O_N' }),
+    JSON.stringify({ enabled: true, country: 'CA' }),
+    JSON.stringify({ enabled: true, country: 2, state: 'ON' }),
+    JSON.stringify({ enabled: true, country: 'CA', state: null }),
+  ])('falls back safely for malformed data: %s', raw => {
+    data.set('annual-cal:personal:locale:v1', raw);
+    expect(loadHolidayLocale(false)).toEqual(DEFAULT_HOLIDAY_LOCALE);
+    expect(localStorage.setItem).not.toHaveBeenCalled();
+  });
+
+  it('normalizes codes and strips unrelated fields at save time', () => {
+    const value = { enabled: true, country: ' gb ', state: ' ENG ', extra: 'discard' };
+    expect(saveHolidayLocale(false, value)).toBe(true);
+    expect(JSON.parse(data.get('annual-cal:personal:locale:v1')!)).toEqual({ enabled: true, country: 'GB', state: 'ENG' });
+    expect(loadHolidayLocale(false)).toEqual({ enabled: true, country: 'GB', state: 'ENG' });
+  });
+
+  it('keeps syntactically valid codes for async engine validation and tolerates malformed save input', () => {
+    const value = { enabled: false, country: 'XX-2', state: 'a1-2' };
+    expect(saveHolidayLocale(false, value)).toBe(true);
+    expect(loadHolidayLocale(false)).toEqual(value);
+    expect(saveHolidayLocale(false, { ...value, country: '/' })).toBe(true);
+    expect(loadHolidayLocale(false)).toEqual(DEFAULT_HOLIDAY_LOCALE);
+  });
+
+  it('survives blocked reads and failed writes without throwing or overwriting stored values', () => {
+    saveHolidayLocale(false, DEFAULT_HOLIDAY_LOCALE);
+    vi.mocked(localStorage.getItem).mockImplementation(() => { throw new Error('Storage blocked'); });
+    expect(loadHolidayLocale(false)).toEqual(DEFAULT_HOLIDAY_LOCALE);
+    expect(loadHolidayLocale(true)).toEqual(DEFAULT_HOLIDAY_LOCALE);
+    vi.mocked(localStorage.setItem).mockImplementation(() => { throw new Error('Storage full'); });
+    expect(saveHolidayLocale(false, { enabled: false, country: 'US', state: '' })).toBe(false);
+    expect(JSON.parse(data.get('annual-cal:personal:locale:v1')!)).toEqual(DEFAULT_HOLIDAY_LOCALE);
+  });
+
+  it('survives an unavailable localStorage global', () => {
+    vi.stubGlobal('localStorage', undefined);
+    expect(loadHolidayLocale(false)).toEqual(DEFAULT_HOLIDAY_LOCALE);
+    expect(saveHolidayLocale(false, DEFAULT_HOLIDAY_LOCALE)).toBe(false);
   });
 });
