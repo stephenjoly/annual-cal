@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { demoEntries } from './demo';
-import { loadEntries, saveEntry, type Entry } from './storage';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { demoEntries, getDemoEntries } from './demo';
+import { clearPersonalEntries, getEligibleYears, loadEntries, saveEntry, summarizeLocalEntries, validDate, type Entry } from './storage';
 
 const entry: Entry = { label: 'A day off', notes: 'Take a walk.', category: 'Personal' };
 let data: Map<string, string>;
@@ -10,8 +10,11 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', {
     getItem: vi.fn((key: string) => data.get(key) ?? null),
     setItem: vi.fn((key: string, value: string) => data.set(key, value)),
+    removeItem: vi.fn((key: string) => { data.delete(key); }),
   });
 });
+
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('calendar storage', () => {
   it('starts personal calendars empty and provides synthetic demo entries without writing', () => {
@@ -22,9 +25,9 @@ describe('calendar storage', () => {
   });
 
   it('returns independent copies of the demo seed', () => {
-    const first = loadEntries(true);
+    const first = loadEntries(true, 2027);
     first['2027-01-01'].label = 'Edited';
-    expect(loadEntries(true)['2027-01-01'].label).toBe('A fresh start');
+    expect(loadEntries(true, 2027)['2027-01-01'].label).toBe('A fresh start');
   });
 
   it('persists edits and keeps demo and personal calendars isolated', () => {
@@ -32,7 +35,7 @@ describe('calendar storage', () => {
     saveEntry(true, '2027-02-01', { ...entry, label: 'Demo day' });
     expect(loadEntries(false)).toEqual({ '2027-02-01': entry });
     expect(loadEntries(true)['2027-02-01'].label).toBe('Demo day');
-    expect(loadEntries(true)['2027-01-01']).toEqual(demoEntries['2027-01-01']);
+    expect(loadEntries(true)['2027-01-01']).toEqual(getDemoEntries(2027)['2027-01-01']);
   });
 
   it('clears individual entries while preserving neighboring dates', () => {
@@ -99,5 +102,110 @@ describe('calendar storage', () => {
     expect(loadEntries(true)).toEqual(demoEntries);
     expect(() => saveEntry(false, '2027-02-01', entry)).toThrow('Storage blocked');
     expect(localStorage.setItem).not.toHaveBeenCalled();
+  });
+});
+
+describe('dynamic demo calendar', () => {
+  it.each([2026, 2027, 2028, 2100])('generates rich, valid synthetic dates for %i', year => {
+    const entries = getDemoEntries(year);
+    expect(Object.keys(entries).length).toBeGreaterThan(30);
+    expect(Object.keys(entries).every(date => validDate(date) && date.startsWith(`${year}-`))).toBe(true);
+    expect(Object.values(entries).every(value => value.label.length <= 16)).toBe(true);
+    expect(entries[`${year}-12-31`].label).toBe(`See you, ${year}`);
+    expect(loadEntries(true, year)).toEqual(entries);
+    expect(loadEntries(false, year)).toEqual({});
+    expect(localStorage.setItem).not.toHaveBeenCalled();
+  });
+
+  it('uses the current year by default and retains saved demo data across year changes', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2030-06-15T12:00:00Z'));
+    expect(loadEntries(true)).toEqual(getDemoEntries(2030));
+    data.set('annual-cal:demo:v1', JSON.stringify({ '2027-01-01': entry }));
+    expect(loadEntries(true, 2030)).toEqual({ '2027-01-01': entry });
+  });
+
+  it('uses the requested year when storage is blocked', () => {
+    vi.mocked(localStorage.getItem).mockImplementation(() => { throw new Error('Blocked'); });
+    expect(loadEntries(true, 2028)).toEqual(getDemoEntries(2028));
+  });
+});
+
+describe('personal entry carry-over', () => {
+  const empty = { totalCount: 0, byYear: [], entries: {} };
+
+  it('summarizes 2026 and 2027, filtering invalid, blank and ineligible entries', () => {
+    const notesOnly: Entry = { label: '', notes: 'Remember this.', category: null };
+    const categoryOnly: Entry = { label: '', notes: '', category: 'Family' };
+    const expected = { '2026-01-01': entry, '2026-12-31': notesOnly, '2027-02-01': categoryOnly };
+    data.set('annual-cal:personal:v1', JSON.stringify({
+      ...expected,
+      '2025-12-31': entry,
+      '2028-01-01': entry,
+      '2026-02-29': entry,
+      '2027-02-30': entry,
+      '2026-07-01': { label: '  ', notes: '\n', category: null },
+      '2027-06-01': { ...entry, label: '12345678901234567' },
+      '2027-06-02': { ...entry, category: 'Unknown' },
+      '2027-06-03': null,
+    }));
+    expect(summarizeLocalEntries([2026, 2027])).toEqual({
+      totalCount: 3, byYear: [{ year: 2026, count: 2 }, { year: 2027, count: 1 }], entries: expected,
+    });
+    expect(localStorage.setItem).not.toHaveBeenCalled();
+    expect(localStorage.removeItem).not.toHaveBeenCalled();
+  });
+
+  it('never reads demo entries, including when personal storage is empty', () => {
+    data.set('annual-cal:demo:v1', JSON.stringify(getDemoEntries(2026)));
+    expect(summarizeLocalEntries([2026, 2027])).toEqual(empty);
+    expect(localStorage.getItem).toHaveBeenCalledWith('annual-cal:personal:v1');
+    expect(localStorage.getItem).not.toHaveBeenCalledWith('annual-cal:demo:v1');
+  });
+
+  it('defaults to the current and next year', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-05T12:00:00Z'));
+    expect(getEligibleYears()).toEqual([2026, 2027]);
+    data.set('annual-cal:personal:v1', JSON.stringify({ '2026-01-01': entry, '2027-01-01': entry, '2028-01-01': entry }));
+    expect(summarizeLocalEntries().byYear).toEqual([{ year: 2026, count: 1 }, { year: 2027, count: 1 }]);
+  });
+
+  it.each(['{bad json', 'null', '[]', '42', '"text"', '{}'])('handles malformed or empty personal storage: %s', raw => {
+    data.set('annual-cal:personal:v1', raw);
+    expect(summarizeLocalEntries([2026, 2027])).toEqual(empty);
+  });
+
+  it('returns an empty summary when storage is absent or blocked', () => {
+    expect(summarizeLocalEntries()).toEqual(empty);
+    vi.mocked(localStorage.getItem).mockImplementation(() => { throw new Error('Blocked'); });
+    expect(summarizeLocalEntries()).toEqual(empty);
+  });
+
+  it('returns independent sanitized entries ready for import', () => {
+    data.set('annual-cal:personal:v1', JSON.stringify({ '2026-01-01': { ...entry, extra: 'discard' } }));
+    const summary = summarizeLocalEntries([2026, 2027]);
+    expect(summary.entries).toEqual({ '2026-01-01': entry });
+    summary.entries['2026-01-01'].label = 'Changed';
+    expect(summarizeLocalEntries([2026, 2027]).entries['2026-01-01']).toEqual(entry);
+  });
+});
+
+describe('clear personal entries', () => {
+  it('removes personal entries and leaves demo and unrelated storage untouched', () => {
+    data.set('annual-cal:personal:v1', JSON.stringify({ '2026-01-01': entry }));
+    data.set('annual-cal:demo:v1', 'demo sentinel');
+    data.set('another-app', 'keep');
+    clearPersonalEntries();
+    expect(data.has('annual-cal:personal:v1')).toBe(false);
+    expect(data.get('annual-cal:demo:v1')).toBe('demo sentinel');
+    expect(data.get('another-app')).toBe('keep');
+    expect(localStorage.removeItem).toHaveBeenCalledExactlyOnceWith('annual-cal:personal:v1');
+  });
+
+  it('is safe when storage is empty or removal is blocked', () => {
+    expect(() => clearPersonalEntries()).not.toThrow();
+    vi.mocked(localStorage.removeItem).mockImplementation(() => { throw new Error('Blocked'); });
+    expect(() => clearPersonalEntries()).not.toThrow();
   });
 });
