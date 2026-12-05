@@ -106,8 +106,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (editing && dialog.current && !dialog.current.open)
+    if (editing && dialog.current && !dialog.current.open) {
       dialog.current.showModal();
+      dialog.current.querySelector<HTMLInputElement>("#day-label")?.focus();
+    }
   }, [editing]);
 
   useEffect(() => {
@@ -548,7 +550,15 @@ export default function App() {
           closeEditor();
         }}
         onClick={(event) => {
-          if (event.target === event.currentTarget) closeEditor();
+          if (event.target !== event.currentTarget) return;
+          const bounds = event.currentTarget.getBoundingClientRect();
+          if (
+            event.clientX < bounds.left ||
+            event.clientX > bounds.right ||
+            event.clientY < bounds.top ||
+            event.clientY > bounds.bottom
+          )
+            closeEditor();
         }}
       >
         {editing && (

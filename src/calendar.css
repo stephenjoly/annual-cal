@@ -464,18 +464,20 @@ h1 {
 }
 .day-editor {
   position: fixed;
-  inset: 0 0 0 auto;
-  margin: 0;
-  width: min(440px, 100%);
-  height: 100dvh;
-  max-height: none;
+  inset: 0;
+  margin: auto;
+  width: min(440px, calc(100% - 32px));
+  height: fit-content;
+  max-height: calc(100dvh - 32px);
   max-width: none;
   padding: 32px;
   border: 0;
+  border-radius: 12px;
   background: var(--paper);
   color: var(--ink);
-  box-shadow: -8px 0 24px #303a3320;
+  box-shadow: 0 2px 8px #303a3320;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .day-editor::backdrop {
   background: #20291d40;
