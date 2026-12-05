@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CATEGORIES, getEligibleYears, isBlankEntry, isEligibleYear, isEntry, sanitizeEntry, validDate } from './calendar.js';
+import { CATEGORIES, getEligibleYears, getServerEligibleYears, isBlankEntry, isEligibleYear, isEntry, sanitizeEntry, validDate } from './calendar.js';
 describe('shared calendar contract', () => {
   it('validates actual calendar dates including leap days', () => {
     expect(validDate('2028-02-29')).toBe(true);
@@ -28,4 +28,16 @@ describe('shared calendar contract', () => {
 
 it.each(['label', 'notes'])('rejects NUL bytes in %s', field => {
   expect(isEntry({ label: '', notes: '', category: null, [field]: 'a\0b' })).toBe(false);
+});
+
+it.each([
+  ['2026-06-15T12:00:00Z', [2026, 2027]],
+  ['2026-12-31T09:59:59.999Z', [2026, 2027]],
+  ['2026-12-31T10:00:00Z', [2026, 2027, 2028]],
+  ['2026-12-31T12:00:00Z', [2026, 2027, 2028]],
+  ['2027-01-01T02:00:00Z', [2026, 2027, 2028]],
+  ['2027-01-01T13:59:59.999Z', [2026, 2027, 2028]],
+  ['2027-01-01T14:00:00Z', [2027, 2028]],
+])('computes timezone-safe server years at %s', (timestamp, years) => {
+  expect(getServerEligibleYears(new Date(timestamp))).toEqual(years);
 });

@@ -329,19 +329,19 @@ describe('magic-link confirmation protection', () => {
     expect((await h.repo.findSessionWithUser(sha256Hex('victim'), h.now()))?.user.id).toBe(victim.id);
     expect((await h.confirm(link)).headers.get('location')).toBe(`${config.appUrl}/`);
   });
-  it.each(['missing', 'tampered', 'csrf', 'token', 'expired', 'origin', 'opaque', 'opaque-cross'])('rejects %s confirmation without consuming the link', async mode => {
+  it.each(['missing', 'tampered', 'csrf', 'token', 'expired', 'origin', 'opaque-missing', 'opaque-cross', 'same-origin-cross', 'absent-cross'])('rejects %s confirmation without consuming the link', async mode => {
     const h = setup(); await h.send(); const link = h.sentLink();
     const page = await h.request(link.pathname + link.search);
     const html = await page.text();
     const signed = cookie(page, 'annual_cal_magic_csrf');
     if (mode === 'expired') h.advance(600_000);
     const response = await h.request(link.pathname, { method: 'POST', headers: {
-      'Content-Type': 'application/x-www-form-urlencoded', Origin: mode === 'origin' ? 'https://evil.example' : mode.startsWith('opaque') ? 'null' : config.appUrl,
-      ...(mode === 'opaque-cross' ? { 'Sec-Fetch-Site': 'cross-site' } : {}),
-      ...(mode === 'missing' ? {} : { Cookie: mode === 'tampered' ? signed + 'bad' : signed }),
+      'Content-Type': 'application/x-www-form-urlencoded', ...(mode === 'absent-cross' ? {} : { Origin: mode === 'origin' ? 'https://evil.example' : mode.startsWith('opaque') ? 'null' : config.appUrl }),
+      ...(mode.endsWith('-cross') ? { 'Sec-Fetch-Site': 'cross-site' } : {}),
+      ...(mode === 'missing' || mode === 'opaque-missing' ? {} : { Cookie: mode === 'tampered' ? signed + 'bad' : signed }),
     }, body: new URLSearchParams({ token: mode === 'token' ? 'different' : link.searchParams.get('token')!,
       csrf: mode === 'csrf' ? 'different' : html.match(/name="csrf" value="([^"]+)"/)![1] }) });
-    if (mode === 'origin' || mode.startsWith('opaque')) expect(response.status).toBe(403);
+    if (mode === 'origin' || mode.endsWith('-cross')) { expect(response.status).toBe(403); expect(await response.json()).toEqual({ error: 'Forbidden origin' }); }
     else { expect(response.status).toBe(302); expect(response.headers.get('location')).toContain('authError=invalid_link'); }
     expect(await h.repo.peekMagicLink(sha256Hex(link.searchParams.get('token')!), h.now())).not.toBeNull();
     expect(cookies(response).some(c => c.startsWith('annual_cal_session='))).toBe(false);
@@ -382,14 +382,16 @@ describe('magic-link confirmation protection', () => {
   });
 });
 
-it('allows no-referrer browser forms only with same-origin metadata and valid signed CSRF', async () => {
+it.each([undefined, 'same-origin'])('allows no-referrer forms with fetch metadata %s and valid signed CSRF', async fetchSite => {
   const h = setup(); await h.send(); const link = h.sentLink();
   const page = await h.request(link.pathname + link.search);
   const csrf = (await page.text()).match(/name="csrf" value="([^"]+)"/)![1];
   const body = new URLSearchParams({ csrf, token: link.searchParams.get('token')! });
-  const headers = { 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'null', 'Sec-Fetch-Site': 'same-origin' };
+  const headers = { 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'null', ...(fetchSite ? { 'Sec-Fetch-Site': fetchSite } : {}) };
   expect((await h.request(link.pathname, { method: 'POST', headers, body })).headers.get('location')).toContain('authError=invalid_link');
   const success = await h.request(link.pathname, { method: 'POST', headers: { ...headers, Cookie: cookie(page, 'annual_cal_magic_csrf') }, body });
+  expect(success.status).toBe(302);
   expect(success.headers.get('location')).toBe(`${config.appUrl}/`);
-  expect(cookie(success, 'annual_cal_session')).toBeTruthy();
+  const me = await h.request('/api/auth/me', { headers: { Cookie: cookie(success, 'annual_cal_session') } });
+  expect((await me.json()).user.email).toBe('user@example.com');
 });

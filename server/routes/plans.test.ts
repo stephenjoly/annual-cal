@@ -66,7 +66,7 @@ describe('authentication and listing', () => {
     expect(result.plans).toEqual([second, first]);
     expect(result.lastViewedPlanId).toBe(second.id);
     expect(result.eligibleYears).toEqual([2026, 2027]);
-    currentDate = new Date(2027, 0, 1);
+    currentDate = new Date(2027, 0, 2);
     expect((await (await request('/plans')).json() as PlansResponse).eligibleYears).toEqual([2027, 2028]);
     expect((await request('/plans', 'POST', { year: 2026 })).status).toBe(400);
     await create(2028);
@@ -310,4 +310,41 @@ it.each([
 ] as const)('limits streamed %s %s before parsing or authentication', async (method, path, size) => {
   const response = await app.request(`/api${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: '{' + 'x'.repeat(size) });
   expect(response.status).toBe(413); expect(await response.json()).toEqual({ error: 'Request body too large.' });
+});
+
+
+describe('timezone-safe server year validation', () => {
+  it.each([
+    ['2026-06-15T12:00:00Z', [2026, 2027], [2025, 2028]],
+    ['2027-01-01T02:00:00Z', [2026, 2027, 2028], [2025, 2029]],
+    ['2026-12-31T12:00:00Z', [2026, 2027, 2028], [2025, 2029]],
+  ])('validates creation and import at %s', async (timestamp, allowed, rejected) => {
+    currentDate = new Date(timestamp);
+    for (const year of rejected) {
+      expect((await request('/plans', 'POST', { year })).status).toBe(400);
+      expect((await request('/plans/import', 'POST', { entries: { [year + '-01-01']: entry } })).status).toBe(400);
+    }
+    for (const year of allowed) {
+      await create(year);
+      const response = await request('/plans/import', 'POST', { entries: { [year + '-01-01']: entry } });
+      expect(response.status).toBe(200);
+      expect((await entries(year)).entries).toEqual({ [year + '-01-01']: entry });
+    }
+    const listed = await (await request('/plans')).json() as PlansResponse;
+    expect(listed.eligibleYears).toEqual([currentDate.getFullYear(), currentDate.getFullYear() + 1]);
+    expect(listed.plans.map(plan => plan.year).sort()).toEqual(allowed);
+  });
+
+  it.each([true, false])('prefers the local current year when present (%s), otherwise the newest imported year', async includeCurrent => {
+    currentDate = new Date('2027-01-01T02:00:00Z');
+    const currentYear = currentDate.getFullYear();
+    const years = [2026, 2027, 2028].filter(year => includeCurrent || year !== currentYear);
+    const response = await request('/plans/import', 'POST', {
+      entries: Object.fromEntries(years.map(year => [year + '-01-01', entry])),
+    });
+    expect(response.status).toBe(200);
+    const result = await response.json() as ImportResultDto;
+    expect(result.importedCount).toBe(years.length);
+    expect(result.lastViewedPlanId).toBe(result.plans.find(plan => plan.year === (includeCurrent ? currentYear : 2028))?.id);
+  });
 });

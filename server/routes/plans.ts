@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { MiddlewareHandler } from 'hono';
-import { getEligibleYears, isBlankEntry, isEntry, sanitizeEntry, validDate } from '../../shared/calendar.js';
+import { getEligibleYears, getServerEligibleYears, isBlankEntry, isEntry, sanitizeEntry, validDate } from '../../shared/calendar.js';
 import type { Entry, EntriesResponse, PlansResponse } from '../../shared/calendar.js';
 import { PlanExistsError } from '../repository.js';
 import type { Repository, UserRecord } from '../repository.js';
@@ -57,7 +57,7 @@ export function createPlansRoutes({ repo, requireAuth, now = () => new Date() }:
   plansApp.post('/plans', async c => {
     const body = await readJson(c.req);
     if (body === invalidJson) return c.json({ error: 'Invalid JSON body.' }, 400);
-    if (!isObject(body) || !Number.isInteger(body.year) || !getEligibleYears(now()).includes(body.year as number)) {
+    if (!isObject(body) || !Number.isInteger(body.year) || !getServerEligibleYears(now()).includes(body.year as number)) {
       return c.json({ error: 'You can only create a plan for this year or next year.' }, 400);
     }
     const year = body.year as number;
@@ -87,7 +87,7 @@ export function createPlansRoutes({ repo, requireAuth, now = () => new Date() }:
     if (!isObject(body) || !isObject(body.entries) || Object.keys(body.entries).length > 1000) {
       return c.json({ error: 'Invalid entry data in import.' }, 400);
     }
-    const eligibleYears = getEligibleYears(now());
+    const eligibleYears = getServerEligibleYears(now());
     const entriesByYear = new Map<number, Record<string, Entry>>();
     for (const [date, entry] of Object.entries(body.entries)) {
       if (!validDate(date) || !validEntry(entry)) return c.json({ error: 'Invalid entry data in import.' }, 400);
@@ -98,7 +98,7 @@ export function createPlansRoutes({ repo, requireAuth, now = () => new Date() }:
       entriesByYear.set(year, entries);
     }
     if (!entriesByYear.size) return c.json({ error: 'No valid entries to import for this year or next year.' }, 400);
-    const currentYear = eligibleYears[0];
+    const currentYear = getEligibleYears(now())[0];
     const preferredYear = entriesByYear.has(currentYear) ? currentYear : Math.max(...entriesByYear.keys());
     return c.json(await repo.importLocalEntries(c.get('user').id, entriesByYear, preferredYear));
   });

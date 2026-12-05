@@ -5,6 +5,7 @@ import { InMemoryRepository } from './repository.js';
 import type { UserRecord } from './repository.js';
 import type { AuthMeResponse, EntriesResponse, ImportResultDto, PlansResponse } from '../shared/calendar.js';
 import { MagicLinkRateLimiter } from './auth/rateLimit.js';
+import { sha256Hex } from './auth/crypto.js';
 
 const config = loadConfig({ APP_URL: 'https://annual.test', SESSION_SECRET: 'synthetic-integration-secret',
   GOOGLE_CLIENT_ID: 'synthetic-client', GOOGLE_CLIENT_SECRET: 'synthetic-secret',
@@ -192,9 +193,23 @@ it('keeps scanner GETs and rejected confirmations from replacing a mounted sessi
   expect((await h.me(session)).user?.email).toBe('victim@example.com');
   const body = new URLSearchParams({ csrf, token: link.searchParams.get('token')! });
   const post = (extra: Record<string, string>) => h.request(link.pathname, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...extra }, body });
-  expect((await post({})).headers.get('location')).toContain('authError=invalid_link');
-  expect((await post({ Cookie: csrfCookie, Origin: 'https://evil.example' })).status).toBe(403);
-  const success = await post({ Cookie: csrfCookie, Origin: config.appUrl });
+  const tokenHash = sha256Hex(link.searchParams.get('token')!);
+  const invalid = await post({ Origin: 'null' });
+  expect(invalid.status).toBe(302);
+  expect(invalid.headers.get('location')).toBe(`${config.appUrl}/?authError=invalid_link`);
+  expect(await h.repo.peekMagicLink(tokenHash, now())).not.toBeNull();
+  for (const headers of [
+    { Cookie: csrfCookie, Origin: 'null', 'Sec-Fetch-Site': 'cross-site' },
+    { Cookie: csrfCookie, Origin: 'https://evil.example' },
+  ]) {
+    const rejected = await post(headers);
+    expect(rejected.status).toBe(403);
+    expect(await rejected.json()).toEqual({ error: 'Forbidden origin' });
+    expect(await h.repo.peekMagicLink(tokenHash, now())).not.toBeNull();
+    expect((await h.me(session)).user?.email).toBe('victim@example.com');
+  }
+  const success = await post({ Cookie: csrfCookie, Origin: 'null' });
+  expect(success.status).toBe(302);
   expect(success.headers.get('location')).toBe(`${config.appUrl}/`);
   expect((await h.me(cookie(success))).user?.email).toBe('other@example.com');
   expect((await post({ Cookie: csrfCookie })).headers.get('location')).toContain('authError=invalid_link');

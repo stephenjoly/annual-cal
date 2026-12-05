@@ -24,6 +24,15 @@ export function getEligibleYears(now = new Date()): [number, number] {
   const year = now.getFullYear();
   return [year, year + 1];
 }
+// Accept the UI year window across global timezones during the UTC year rollover.
+export function getServerEligibleYears(now = new Date()): number[] {
+  const offset = 14 * 3600_000;
+  const years = [-offset, offset].flatMap(delta => {
+    const year = new Date(now.getTime() + delta).getUTCFullYear();
+    return [year, year + 1];
+  });
+  return [...new Set(years)].sort((a, b) => a - b);
+}
 export function isEligibleYear(year: number, now = new Date()): boolean {
   return getEligibleYears(now).includes(year);
 }

@@ -159,10 +159,13 @@ button:hover{background:#303a33}a{display:inline-block;color:#435a3d;padding:12p
   app.post('/magic-link/verify', async c => {
     c.header('Cache-Control', 'no-store');
     c.header('Referrer-Policy', 'no-referrer');
-    // no-referrer makes browser form POSTs use Origin: null. Accept that only
-    // with browser-controlled same-origin metadata; signed CSRF is still mandatory.
-    const sameOriginForm = c.req.header('Origin') === 'null' && c.req.header('Sec-Fetch-Site') === 'same-origin';
-    if (!assertSameOrigin(c, config) && !sameOriginForm) return c.json({ error: 'Forbidden origin' }, 403);
+    // Safari and in-app browsers can omit fetch metadata or send an opaque
+    // origin under no-referrer. The signed, token-bound CSRF check stays mandatory.
+    const origin = c.req.header('Origin');
+    if (c.req.header('Sec-Fetch-Site') === 'cross-site'
+      || (origin !== undefined && origin !== 'null' && !assertSameOrigin(c, config))) {
+      return c.json({ error: 'Forbidden origin' }, 403);
+    }
     const signed = getCookie(c, MAGIC_CSRF_COOKIE);
     deleteCookie(c, MAGIC_CSRF_COOKIE, magicCookieOptions);
     let body: Awaited<ReturnType<typeof c.req.parseBody>>;
