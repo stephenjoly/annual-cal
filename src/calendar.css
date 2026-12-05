@@ -741,7 +741,7 @@ h2 {
 .day-cell.compact,
 .month-name,
 .year-grid .invalid-day {
-  height: max(70px, calc((100dvh - 276px) / 12));
+  height: max(66px, calc((100dvh - 276px) / 12));
 }
 .day-cell.compact {
   padding: 3px;
@@ -758,7 +758,7 @@ h2 {
   font-size: 9px;
 }
 .compact .entry-label {
-  font-size: 10.5px;
+  font-size: 10px;
   line-height: 1.05;
   font-weight: 500;
   margin: 0;
@@ -900,6 +900,10 @@ h2 {
   line-height: 1.4;
   color: var(--muted);
 }
+.legend-holiday-hidden,
+.holiday-caption-hidden {
+  visibility: hidden;
+}
 .swatch.holiday-swatch {
   width: 14px;
   height: 4px;
@@ -919,19 +923,20 @@ h2 {
 .holiday-bar-line {
   display: block;
   width: 100%;
-  height: 3.5px;
+  height: 3px;
   flex-shrink: 0;
   border-radius: 2px;
   background: var(--holiday);
 }
 .holiday-bar:hover .holiday-bar-line {
-  height: 4.5px;
+  height: 4px;
 }
 .day-cell.compact.has-holiday {
-  padding-bottom: 8px;
+  padding-bottom: 7px;
 }
 .day-cell.compact.has-holiday .notes-mark {
-  bottom: 8px;
+  bottom: 6px;
+  right: 0;
 }
 .day-cell.compact.today .holiday-bar {
   padding: 0 5px 5px;

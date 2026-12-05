@@ -144,8 +144,9 @@ export default function App() {
 
   useEffect(() => {
     if (!localeOpen) return;
-    const primaryControl = localePopover.current?.querySelector<HTMLElement>("input, select")
-      ?? localePopover.current?.querySelector<HTMLElement>("button");
+    const primaryControl =
+      localePopover.current?.querySelector<HTMLElement>("input, select") ??
+      localePopover.current?.querySelector<HTMLElement>("button");
     primaryControl?.focus();
     const outside = (event: PointerEvent) => {
       if (!localePicker.current?.contains(event.target as Node))
@@ -407,8 +408,8 @@ export default function App() {
         {!compact && entry?.notes && (
           <span className="entry-notes">{entry.notes}</span>
         )}
-        {dayHolidays?.length > 0 &&
-          (compact ? (
+        {compact ? (
+          dayHolidays?.length > 0 && (
             <span
               className="holiday-bar"
               aria-hidden="true"
@@ -419,21 +420,24 @@ export default function App() {
             >
               <span className="holiday-bar-line" />
             </span>
-          ) : (
-            <span
-              className="holiday-caption"
-              aria-hidden="true"
-              onMouseEnter={(event) =>
-                showHolidayTooltip(key, dayHolidays, event.currentTarget)
-              }
-              onMouseLeave={() => setTooltip(null)}
-            >
-              <span className="holiday-bar-line" />
-              <span className="holiday-caption-text">
-                {dayHolidays.map((holiday) => holiday.name).join(" · ")}
-              </span>
+          )
+        ) : (
+          <span
+            className={`holiday-caption${dayHolidays?.length ? "" : " holiday-caption-hidden"}`}
+            aria-hidden="true"
+            onMouseEnter={(event) =>
+              dayHolidays?.length &&
+              showHolidayTooltip(key, dayHolidays, event.currentTarget)
+            }
+            onMouseLeave={() => setTooltip(null)}
+          >
+            <span className="holiday-bar-line" />
+            <span className="holiday-caption-text">
+              {dayHolidays?.map((holiday) => holiday.name).join(" · ") ||
+                "\u00a0"}
             </span>
-          ))}
+          </span>
+        )}
         {entry?.notes && compact && (
           <span className="notes-mark" aria-hidden="true">
             <svg
@@ -784,12 +788,13 @@ export default function App() {
                 {category}
               </span>
             ))}
-            {locale.enabled && (
-              <span>
-                <i className="swatch holiday-swatch" />
-                Holiday
-              </span>
-            )}
+            <span
+              className={!locale.enabled ? "legend-holiday-hidden" : undefined}
+              aria-hidden={!locale.enabled ? true : undefined}
+            >
+              <i className="swatch holiday-swatch" />
+              Holiday
+            </span>
           </div>
           <span className="calendar-hint">
             {demo
