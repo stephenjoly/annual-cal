@@ -127,6 +127,7 @@ export default function App() {
   const [accountError, setAccountError] = useState('');
   const [retry, setRetry] = useState(0);
   const entryRequest = useRef(0);
+  const skipInitialFetchPlanId = useRef<string | null>(null);
   const preferenceQueue = useRef<Promise<unknown>>(Promise.resolve());
   const savingRef = useRef(false);
   const currentYear = Number(today.slice(0, 4));
@@ -146,8 +147,14 @@ export default function App() {
     0,
   );
   const calendarTabActive = route === 'calendar';
+  const calendarNavActive = calendarTabActive && !(user && plans.length === 0);
   const calendarReady = !user || (!!activePlan && loadedPlanId === activePlan.id);
-  const selectedDate = dateOf(selected);
+  const effectiveSelected = selected.startsWith(`${activeYear}-`)
+    ? selected
+    : activeYear === currentYear && today.startsWith(`${activeYear}-`)
+      ? today
+      : `${activeYear}-01-01`;
+  const selectedDate = dateOf(effectiveSelected);
   const month = selectedDate.getMonth();
   const weekStart = startOfWeek(selectedDate);
 
@@ -220,6 +227,13 @@ export default function App() {
     const token = ++entryRequest.current;
     if (!activePlan) return;
     const planId = activePlan.id;
+    if (retry === 0 && skipInitialFetchPlanId.current === planId) {
+      skipInitialFetchPlanId.current = null;
+      setEntriesLoading(false);
+      setEntriesError('');
+      return;
+    }
+    skipInitialFetchPlanId.current = null;
     setEntriesLoading(true);
     setEntriesError('');
     void fetchPlanEntries(activePlan.year).then(result => {
@@ -234,7 +248,10 @@ export default function App() {
   }, [activePlan?.id, retry]);
 
   function selectPlan(plan: PlanSummaryDto) {
-    if (activePlan?.id !== plan.id) ++entryRequest.current;
+    if (activePlan?.id !== plan.id) {
+      ++entryRequest.current;
+      skipInitialFetchPlanId.current = null;
+    }
     setUser(previous => previous ? { ...previous, lastViewedPlanId: plan.id } : previous);
     setAccountError('');
     // Preserve selection order on the server as well as in the UI.
@@ -251,6 +268,8 @@ export default function App() {
       await preferenceQueue.current;
       const result = await createPlan(year);
       setPlans(previous => [...previous.filter(plan => plan.id !== result.plan.id), result.plan]);
+      setOnboardingSkippedLocal(false);
+      setOnboardingStep(1);
       // Profile creation may finish after Calendar has opened a day editor.
       // Creation also changes the server preference, so restore it in order.
       const preservedPlan = editingRef.current !== null ? activePlanRef.current : undefined;
@@ -260,6 +279,8 @@ export default function App() {
         });
       } else {
         ++entryRequest.current;
+        skipInitialFetchPlanId.current = result.plan.id;
+        setRetry(0);
         setUser(previous => previous ? { ...previous, lastViewedPlanId: result.lastViewedPlanId } : previous);
         setEntries({});
         setLoadedPlanId(result.plan.id);
@@ -424,12 +445,12 @@ export default function App() {
     const frame = requestAnimationFrame(() => {
       document
         .querySelector(
-          `[data-week="${keyOf(startOfWeek(dateOf(selected)))}"] > .week-day-heading`,
+          `[data-week="${keyOf(startOfWeek(dateOf(effectiveSelected)))}"] > .week-day-heading`,
         )
         ?.scrollIntoView({ block: "start", inline: "nearest" });
     });
     return () => cancelAnimationFrame(frame);
-  }, [view, selected]);
+  }, [view, effectiveSelected]);
 
   function openEditor(key: string) {
     if (!calendarReady || entriesLoading || entriesError) return;
@@ -555,8 +576,8 @@ export default function App() {
         type="button"
         data-date={key}
         disabled={!calendarReady || entriesLoading || !!entriesError}
-        tabIndex={selected === key ? 0 : -1}
-        className={`day-cell${compact ? " compact" : ""}${dayHolidays?.length ? " has-holiday" : ""}${weekend ? " weekend" : ""}${isPast ? " past" : ""}${key === today ? " today" : ""}${selected === key ? " selected" : ""}${entry?.category ? ` category-${entry.category.toLowerCase()}` : ""}`}
+        tabIndex={effectiveSelected === key ? 0 : -1}
+        className={`day-cell${compact ? " compact" : ""}${dayHolidays?.length ? " has-holiday" : ""}${weekend ? " weekend" : ""}${isPast ? " past" : ""}${key === today ? " today" : ""}${effectiveSelected === key ? " selected" : ""}${entry?.category ? ` category-${entry.category.toLowerCase()}` : ""}`}
         aria-label={`${longDate(date)}${key === today ? ", today" : ""}${entry?.label ? `, ${entry.label}` : ""}${entry?.category ? `, ${entry.category}` : ""}${entry?.notes ? ", has notes" : ""}${dayHolidays?.length ? `, holiday: ${dayHolidays.map((holiday) => holiday.name).join("; ")}` : ""}. Edit day`}
         aria-current={key === today ? "date" : undefined}
         aria-describedby={tooltip?.date === key ? "holiday-tooltip" : undefined}
@@ -715,9 +736,9 @@ export default function App() {
           Annual Cal
         </a>
         <nav aria-label="Main navigation">
-          <a href={demo ? '/?demo=1' : '/'} className={calendarTabActive ? 'nav-active' : ''} aria-current={calendarTabActive ? 'page' : undefined}
+          <a href={demo ? '/?demo=1' : '/'} className={calendarNavActive ? 'nav-active' : ''} aria-current={calendarNavActive ? 'page' : undefined}
             onClick={event => { if (!demo && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); navigate('calendar'); } }}>Calendar</a>
-          {user && <a href="/profile" className={!calendarTabActive ? 'nav-active' : ''} aria-current={!calendarTabActive ? 'page' : undefined}
+          {user && plans.length > 0 && <a href="/profile" className={!calendarTabActive ? 'nav-active' : ''} aria-current={!calendarTabActive ? 'page' : undefined}
             onClick={event => { if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); navigate('profile'); } }}>Plans</a>}
         </nav>
         <div className="account-controls">
@@ -914,8 +935,12 @@ export default function App() {
               setStatus(`Deleted your ${year} annual plan.`);
               if (remaining.length === 0) {
                 ++entryRequest.current;
+                skipInitialFetchPlanId.current = null;
+                setRetry(0);
                 setEntries({});
                 setLoadedPlanId(null);
+                setOnboardingSkippedLocal(false);
+                setOnboardingStep(1);
                 navigate('calendar');
               }
             }}
@@ -923,6 +948,8 @@ export default function App() {
               await preferenceQueue.current;
               await logout();
               ++entryRequest.current;
+              skipInitialFetchPlanId.current = null;
+              setRetry(0);
               setUser(null);
               setPlans([]);
               setEntries(loadEntries(false, currentYear));
@@ -935,6 +962,8 @@ export default function App() {
             onCarryOver={async () => {
               const result = await importLocalPlanEntries(summarizeLocalEntries(eligibleYears).entries);
               clearPersonalEntries();
+              setOnboardingSkippedLocal(false);
+              setOnboardingStep(1);
               setPlans(result.plans);
               setUser(previous => previous ? { ...previous, lastViewedPlanId: result.lastViewedPlanId } : previous);
               navigate('calendar');
@@ -1019,13 +1048,14 @@ export default function App() {
               Holiday
             </span>
           </div>
-          <span className="calendar-hint">
-            {demo
-              ? "Demo calendar · changes stay separate"
-              : "Click any day to make it yours"}
+          <span className="calendar-hint" role={entriesLoading ? "status" : undefined}>
+            {entriesLoading
+              ? "Loading your plan…"
+              : demo
+                ? "Demo calendar · changes stay separate"
+                : "Click any day to make it yours"}
           </span>
         </div>
-        {entriesLoading && <p className="plan-status" role="status">Loading your plan…</p>}
         {entriesError && <p className="save-error" role="alert">{entriesError} <button type="button" className="secondary-button" onClick={() => setRetry(value => value + 1)}>Retry</button></p>}
         <section
           aria-busy={entriesLoading}

@@ -28,7 +28,9 @@ export function AuthModal({ open, authProviders, initialError, onClose }: AuthMo
     element.showModal();
     const preferred = authProviders.google
       ? element.querySelector<HTMLAnchorElement>('.google-button')
-      : authProviders.magicLink ? emailInput.current : element.querySelector<HTMLButtonElement>('.icon-button');
+      : authProviders.magicLink
+        ? emailInput.current
+        : element.querySelector<HTMLButtonElement>('.auth-continue-button') ?? element.querySelector<HTMLButtonElement>('.icon-button');
     preferred?.focus();
     return () => {
       requestId.current += 1;
@@ -88,7 +90,12 @@ export function AuthModal({ open, authProviders, initialError, onClose }: AuthMo
               <button type="submit" className="save-button" disabled={busy}>{busy ? 'Sending sign-in link…' : 'Email me a sign-in link'}</button>
             </form>
           )}
-          {!authProviders.google && !authProviders.magicLink && <p>Sign in is currently unavailable. Please try again later.</p>}
+          {!authProviders.google && !authProviders.magicLink && (
+            <div className="auth-unavailable">
+              <p>Sign in isn’t enabled on this server yet. You can keep planning right here — your calendar is saved locally in this browser.</p>
+              <button type="button" className="secondary-button auth-continue-button" onClick={onClose}>Continue without signing in</button>
+            </div>
+          )}
         </>
       )}
       {error && <p className="save-error" role="alert">{error}</p>}

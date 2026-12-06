@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   font-family:
     "Avenir Next",
     Avenir,
@@ -334,6 +335,26 @@ h1 {
   background: #62675e;
   color: #fff;
   border-color: #777c72;
+}
+.day-cell.past.category-personal {
+  background: #4d614a;
+  border-color: #637760;
+}
+.day-cell.past.category-work {
+  background: #485b6d;
+  border-color: #5f7284;
+}
+.day-cell.past.category-travel {
+  background: #70563c;
+  border-color: #866c52;
+}
+.day-cell.past.category-family {
+  background: #5d4f6a;
+  border-color: #746681;
+}
+.day-cell.past.category-celebrations {
+  background: #764c56;
+  border-color: #8d626c;
 }
 .day-cell:hover {
   box-shadow: inset 0 0 0 2px #69795f;
@@ -813,6 +834,18 @@ body { min-width: 0; }
 }
 .magic-link-form .save-button { min-height: 44px; margin-top: 4px; }
 .auth-sent { font-size: 14px; overflow-wrap: anywhere; }
+.auth-unavailable {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+.auth-unavailable p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
 .onboarding-flow {
   max-width: 640px; margin: 64px auto; padding: 40px;
   border: 1px solid var(--line); border-radius: 12px; background: var(--paper);
@@ -849,6 +882,18 @@ body { min-width: 0; }
 .profile-email { overflow-wrap: anywhere; font-size: 14px; }
 .signin-badge { display: inline-block; color: var(--muted); font-size: 12px; margin-right: 20px; }
 .plan-list { list-style: none; padding: 0; margin: 20px 0 32px; }
+.profile-setup-prompt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+.profile-setup-prompt p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
 .plan-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 24px 0; border-bottom: 1px solid var(--line); }
 .plan-details { min-width: 0; }
 .plan-details h3 { display: inline; font-size: 22px; font-weight: 550; margin: 0 12px 0 0; }
@@ -1181,4 +1226,94 @@ body { min-width: 0; }
   .locale-trigger { max-width: 110px; min-height: 40px; }
   .locale-popover { right: 0; }
   .account-controls > .account-button { max-width: 110px; }
+
+  .month-grid {
+    min-width: 0;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-rows: 30px repeat(var(--weeks), minmax(76px, auto));
+  }
+  .month-grid .column-head {
+    display: block;
+    min-width: 0;
+    height: 30px;
+    line-height: 30px;
+    padding: 0 2px;
+    font-size: 10px;
+    text-align: center;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .month-grid .day-cell {
+    min-height: 76px;
+    padding: 5px 4px;
+  }
+  .month-grid .day-number {
+    font-size: 12px;
+  }
+  .month-grid .day-weekday,
+  .month-grid .entry-notes {
+    display: none;
+  }
+  .month-grid .entry-label {
+    font-size: 10.5px;
+    line-height: 1.2;
+    margin-top: 4px;
+  }
+  .month-grid .holiday-caption {
+    gap: 3px;
+    padding-top: 4px;
+    font-size: 9.5px;
+    line-height: 1.2;
+  }
+
+  .week-grid {
+    min-width: 0;
+    grid-template-columns: 1fr;
+  }
+  .week-grid > .column-head {
+    display: none;
+  }
+  .week-row {
+    display: flex;
+    flex-direction: column;
+    scroll-margin-top: 0;
+  }
+  .week-row > * {
+    scroll-margin-top: 0;
+  }
+  .week-day-heading {
+    position: sticky;
+    top: 0;
+    left: auto;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    height: auto;
+    padding: 8px 12px;
+    border-right: 0;
+  }
+  .week-day-heading::before {
+    content: "Week of\00a0";
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .week-row .invalid-day {
+    display: none;
+  }
+  .week-row .day-cell {
+    min-height: 68px;
+    padding: 10px 12px;
+    border-right: 0;
+  }
+  .week-grid .day-weekday {
+    display: inline;
+    font-size: 11px;
+    font-weight: 500;
+    opacity: 0.75;
+  }
+  .week-grid .holiday-caption-hidden {
+    display: none;
+  }
 }

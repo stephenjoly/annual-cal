@@ -60,7 +60,7 @@ export function ProfilePlans({ user, plans, activePlanId, eligibleYears, onOpenP
 
   return (
     <section className="profile-plans" aria-labelledby={`${id}-title`}>
-      <button ref={backButton} type="button" className="secondary-button profile-back" disabled={busy !== null} onClick={onBackToCalendar}>Back to calendar</button>
+      <button ref={backButton} type="button" className="secondary-button profile-back" disabled={busy !== null} onClick={onBackToCalendar}>{plans.length === 0 ? 'Continue setup' : 'Back to calendar'}</button>
       <h1 id={`${id}-title`}>Your profile</h1>
       <section className="profile-account" aria-labelledby={`${id}-account`}>
         <h2 id={`${id}-account`}>Account</h2>
@@ -71,32 +71,39 @@ export function ProfilePlans({ user, plans, activePlanId, eligibleYears, onOpenP
       </section>
       <section className="manage-plans" aria-labelledby={`${id}-plans`} aria-busy={busy !== null}>
         <h2 id={`${id}-plans`}>Manage Plans</h2>
-        {plans.length === 0 ? <p>Create an annual plan to start filling your calendar.</p> : (
-          <ul className="plan-list">
-            {[...plans].sort((a, b) => a.year - b.year).map(plan => {
-              const updated = new Date(plan.updatedAt);
-              return <li className="plan-row" key={plan.id}>
-                <div className="plan-details">
-                  <h3>{plan.year}</h3>
-                  <span className="plan-entry-count">{plan.entryCount} {plan.entryCount === 1 ? 'entry' : 'entries'}</span>
-                  <p className="plan-updated">Last updated {Number.isFinite(updated.getTime()) ? <time dateTime={plan.updatedAt}>{updated.toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' })}</time> : 'date unavailable'}</p>
-                  {plan.id === activePlanId && <span className="active-plan-badge">Currently active</span>}
-                </div>
-                <div className="plan-actions">
-                  <button type="button" className="secondary-button" aria-label={`Open ${plan.year} plan`} disabled={busy !== null} onClick={() => onOpenPlan(plan)}>Open</button>
-                  <button type="button" className="clear-button" aria-label={`Delete ${plan.year} plan`} disabled={busy !== null} onClick={() => { setDeleteError(''); setDeleting(plan); }}>Delete</button>
-                </div>
-              </li>;
-            })}
-          </ul>
+        {plans.length === 0 ? (
+          <div className="profile-setup-prompt">
+            <p>Finish setup to create your first annual plan or carry over any calendar entries saved in this browser.</p>
+            <button type="button" className="save-button" disabled={busy !== null} onClick={onBackToCalendar}>Continue setup</button>
+          </div>
+        ) : (
+          <>
+            <ul className="plan-list">
+              {[...plans].sort((a, b) => a.year - b.year).map(plan => {
+                const updated = new Date(plan.updatedAt);
+                return <li className="plan-row" key={plan.id}>
+                  <div className="plan-details">
+                    <h3>{plan.year}</h3>
+                    <span className="plan-entry-count">{plan.entryCount} {plan.entryCount === 1 ? 'entry' : 'entries'}</span>
+                    <p className="plan-updated">Last updated {Number.isFinite(updated.getTime()) ? <time dateTime={plan.updatedAt}>{updated.toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' })}</time> : 'date unavailable'}</p>
+                    {plan.id === activePlanId && <span className="active-plan-badge">Currently active</span>}
+                  </div>
+                  <div className="plan-actions">
+                    <button type="button" className="secondary-button" aria-label={`Open ${plan.year} plan`} disabled={busy !== null} onClick={() => onOpenPlan(plan)}>Open</button>
+                    <button type="button" className="clear-button" aria-label={`Delete ${plan.year} plan`} disabled={busy !== null} onClick={() => { setDeleteError(''); setDeleting(plan); }}>Delete</button>
+                  </div>
+                </li>;
+              })}
+            </ul>
+            {missingYears.length > 0 && <div className="create-plans">
+              <h3>Start another annual plan</h3>
+              {missingYears.map(year => <button type="button" className="secondary-button" key={year} disabled={busy !== null}
+                onClick={() => void perform(() => onCreatePlan(year), `create-${year}`)}>
+                {busy === `create-${year}` ? `Creating ${year} plan…` : `Start ${year === eligibleYears[0] ? 'this' : 'next'} year (${year})`}
+              </button>)}
+            </div>}
+          </>
         )}
-        {missingYears.length > 0 && <div className="create-plans">
-          <h3>Start another annual plan</h3>
-          {missingYears.map(year => <button type="button" className="secondary-button" key={year} disabled={busy !== null}
-            onClick={() => void perform(() => onCreatePlan(year), `create-${year}`)}>
-            {busy === `create-${year}` ? `Creating ${year} plan…` : `Start ${year === eligibleYears[0] ? 'this' : 'next'} year (${year})`}
-          </button>)}
-        </div>}
       </section>
       {error && <p className="save-error" role="alert">{error}</p>}
       <dialog ref={dialog} className="day-editor delete-plan-dialog" aria-labelledby={`${id}-delete-title`} aria-describedby={`${id}-delete-description`}
