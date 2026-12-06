@@ -149,11 +149,21 @@ export function createAuthRoutes({ repo, config, fetchImpl = fetch, now = () => 
     return c.html(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sign in to Annual Cal</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f7f7f2;color:#303a33;font:16px/1.6 system-ui,sans-serif;padding:clamp(16px,5vw,48px)}
-main{max-width:480px;margin:8vh auto;padding:clamp(24px,5vw,40px);background:#fbfbf7;border:1px solid #d9dcd2;border-radius:12px;overflow-wrap:anywhere}
-h1{font-size:1.5rem;line-height:1.3;margin:0 0 24px}p{margin:0 0 24px}form{margin-top:32px}button{font:inherit;width:100%;min-height:48px;padding:12px 16px;border:0;border-radius:8px;background:#435a3d;color:#fbfbf7;cursor:pointer}
-button:hover{background:#303a33}a{display:inline-block;color:#435a3d;padding:12px 0;text-underline-offset:4px}button:focus-visible,a:focus-visible{outline:2px solid #435a3d;outline-offset:4px}::selection{background:#d9dcd2;color:#303a33}
-</style></head><body><main><h1>Sign in to Annual Cal</h1><p>Continue as <strong>${escapeHtml(link.email)}</strong></p>${warning}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:32px 16px;background:#f7f7f2;color:#303a33;font:15px/1.6 "Avenir Next",Avenir,-apple-system,BlinkMacSystemFont,sans-serif;-webkit-font-smoothing:antialiased}
+main{width:min(416px,100%);padding:36px 32px 28px;background:#fbfbf7;border:1px solid #d9dcd2;border-radius:14px;box-shadow:0 18px 44px #1f27211f,0 2px 8px #1f27210f;text-align:center;overflow-wrap:anywhere}
+.brand{display:inline-flex;align-items:center;gap:10px;color:#435a3d}h1{margin:0;color:#303a33;font-size:22px;font-weight:650;line-height:1.3;letter-spacing:-0.03em}
+.subtitle{margin:8px 0 28px;color:#62695f;font-size:14px}.badge{display:block;margin:0 auto 20px}.lead{margin:0;font-size:16px}strong{font-weight:600}
+p[role=note]{margin:20px 0 0;padding:12px 14px;border-radius:8px;background:#f3eae2;color:#5e3a2c;font-size:13px;text-align:left}
+form{margin-top:28px}button{font:inherit;font-size:14px;font-weight:550;width:100%;min-height:46px;padding:10px 16px;border:0;border-radius:8px;background:#435a3d;color:#fff;cursor:pointer}button:hover{background:#33492e}
+a{display:inline-block;margin-top:8px;padding:10px 12px;color:#435a3d;font-size:13px;font-weight:550;text-decoration:none;border-radius:6px}a:hover{text-decoration:underline;text-underline-offset:3px}
+button:focus-visible,a:focus-visible{outline:2px solid #435d46;outline-offset:3px}::selection{background:#cbd9bd;color:#25322b}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media (max-width:540px){main{padding:28px 22px 20px}}
+</style></head><body><main>
+<div class="brand"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v5m10-5v5M3 11h18m-13 4h3m2 0h3m-8 3h3"/></svg><h1><span class="sr-only">Sign in to </span>Annual Cal</h1></div>
+<p class="subtitle">One more step to finish signing in.</p>
+<svg class="badge" width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true"><circle cx="28" cy="28" r="28" fill="#e9f0e7"/><circle cx="28" cy="28" r="17" stroke="#435a3d" stroke-width="1.5"/><path d="m21.5 28.5 4.5 4.5 8.5-9" stroke="#435a3d" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<p class="lead">Continue as <strong>${escapeHtml(link.email)}</strong></p>${warning}
 <form method="POST" action="/api/auth/magic-link/verify"><input type="hidden" name="token" value="${escapeHtml(token)}"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><button type="submit">Continue to Annual Cal</button></form><a href="/">Cancel</a></main></body></html>`);
   });
   app.post('/magic-link/verify', async c => {

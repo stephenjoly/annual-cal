@@ -824,28 +824,89 @@ body { min-width: 0; }
 .day-cell:disabled:hover { box-shadow: none; }
 .auth-dialog, .delete-plan-dialog { border: 1px solid var(--line); }
 .auth-dialog p, .delete-plan-dialog p { line-height: 1.6; }
-.google-button { display: block; text-align: center; text-decoration: none; padding: 12px 16px; }
-.auth-divider { display: flex; align-items: center; gap: 12px; margin: 24px 0; color: var(--muted); font-size: 12px; }
-.auth-divider::before, .auth-divider::after { content: ''; height: 1px; flex: 1; background: var(--line); }
-.magic-link-form { display: grid; gap: 12px; }
-.magic-link-form input[type="email"] {
-  width: 100%; min-width: 0; padding: 11px 12px; border: 1px solid #b8c0b1;
-  border-radius: 5px; background: #fff; color: var(--ink); font-size: 14px;
+.auth-dialog {
+  width: min(416px, calc(100vw - 32px));
+  padding: 36px 32px 32px;
+  border-radius: 14px;
+  box-shadow: 0 18px 44px #1f27211f, 0 2px 8px #1f27210f;
 }
-.magic-link-form .save-button { min-height: 44px; margin-top: 4px; }
-.auth-sent { font-size: 14px; overflow-wrap: anywhere; }
+.auth-dialog::backdrop { background: #20291d47; backdrop-filter: blur(2px); }
+.auth-close { position: absolute; top: 16px; right: 16px; color: var(--muted); }
+.auth-close:hover:not(:disabled) { color: var(--ink); }
+.auth-brand { text-align: center; margin-bottom: 28px; }
+.auth-wordmark { display: inline-flex; align-items: center; gap: 10px; color: #435a3d; }
+.auth-wordmark h2 { color: var(--ink); font-size: 22px; font-weight: 650; letter-spacing: -0.03em; }
+.auth-subtitle { margin: 8px 0 0; color: var(--muted); font-size: 14px; text-wrap: balance; }
+.auth-error { margin: -8px 0 20px; border-radius: 8px; }
+.google-button,
+.auth-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.google-button {
+  border: 1px solid #cfd4c7;
+  background: #f2f3ec;
+  color: var(--ink);
+  text-decoration: none;
+}
+.google-button:hover { background: #e8ecdf; border-color: #aeb7a8; }
+.google-button svg { flex-shrink: 0; }
+.auth-divider { display: flex; align-items: center; gap: 14px; margin: 22px 0; color: var(--muted); font-size: 12px; }
+.auth-divider::before, .auth-divider::after { content: ''; height: 1px; flex: 1; background: var(--line); }
+.magic-link-form { display: grid; }
+.magic-link-form label { color: var(--ink); margin-bottom: 8px; }
+.magic-link-form input[type="email"] {
+  width: 100%; min-width: 0; min-height: 44px; padding: 10px 13px; border: 1px solid #c7cdc0;
+  border-radius: 8px; background: #fff; color: var(--ink); font-size: 14px;
+}
+.magic-link-form input[type="email"]::placeholder { color: #6a7264; }
+.magic-link-form input[type="email"]:hover:not(:disabled) { border-color: #aeb7a8; }
+.magic-link-form input[type="email"]:focus { border-color: #435a3d; }
+.magic-link-form input[type="email"]:focus-visible { outline-offset: 2px; }
+.magic-link-form input[type="email"]:disabled { background: #f2f3ec; color: var(--muted); }
+.magic-link-form .auth-primary { margin-top: 14px; }
+.auth-footnote { margin: 16px 0 0; color: var(--muted); font-size: 12px; text-align: center; }
+.auth-sent { display: flex; flex-direction: column; align-items: center; text-align: center; overflow-wrap: anywhere; }
+.auth-sent-emblem { flex-shrink: 0; margin-bottom: 20px; }
+.auth-sent h3 { margin: 0 0 8px; font-size: 18px; font-weight: 600; letter-spacing: -0.015em; }
+.auth-sent p { margin: 0; font-size: 14px; }
+.auth-sent strong { font-weight: 600; }
+.auth-sent .auth-hint { margin-top: 8px; color: var(--muted); font-size: 13px; }
+.auth-sent .auth-primary { margin-top: 28px; }
+.auth-text-button {
+  min-height: 40px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #435a3d;
+  font-size: 13px;
+  font-weight: 550;
+}
+.auth-text-button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .auth-unavailable {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 16px;
+  gap: 24px;
+  text-align: center;
 }
 .auth-unavailable p {
   margin: 0;
-  font-size: 13.5px;
-  line-height: 1.5;
+  font-size: 14px;
+  line-height: 1.6;
   color: var(--muted);
+  text-wrap: balance;
 }
+.auth-unavailable .auth-continue-button { min-height: 46px; border-radius: 8px; font-size: 14px; font-weight: 550; color: var(--ink); }
 .onboarding-flow {
   max-width: 640px; margin: 64px auto; padding: 40px;
   border: 1px solid var(--line); border-radius: 12px; background: var(--paper);
@@ -930,6 +991,9 @@ body { min-width: 0; }
   .icon-button { min-width: 40px; min-height: 40px; }
   .editor-actions { flex-wrap: wrap; }
   .delete-plan-dialog .editor-actions { flex-wrap: nowrap; }
+  .auth-dialog { padding: 28px 22px 24px; }
+  .auth-close { top: 10px; right: 10px; }
+  .auth-brand { margin-bottom: 24px; }
 }
 
 /* Locale preferences stay independent of the calendar's editable plans. */
